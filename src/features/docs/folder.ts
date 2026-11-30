@@ -67,6 +67,22 @@ async function dirAt(root: FileSystemDirectoryHandle, path: string[], create: bo
   return d
 }
 
+const isWorkFolder = async (d: FileSystemDirectoryHandle) => (await listFiles(d, ['master'])).includes('master.json')
+
+/**
+ * 고른 폴더에서 실제 작업 폴더를 찾는다: 고른 폴더가 작업 폴더면 그대로, 한 단계 바깥(Claude)이면 그 안의 Document.
+ * 둘 다 아니면 null — 엉뚱한 폴더에 요청·첨부를 쓰면 PC 프로그램이 보지 못한다
+ */
+export async function findWorkFolder(picked: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle | null> {
+  if (await isWorkFolder(picked)) return picked
+  try {
+    const inner = await picked.getDirectoryHandle('Document')
+    return (await isWorkFolder(inner)) ? inner : null
+  } catch {
+    return null
+  }
+}
+
 /** 폴더 안 하위 폴더 이름들 (없으면 빈 목록) */
 export async function listDirs(root: FileSystemDirectoryHandle, path: string[]): Promise<string[]> {
   try {

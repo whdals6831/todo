@@ -78,7 +78,16 @@ export function DocsView() {
 
   return (
     <section>
-      <ViewHeader title="Document" end={conn === 'ready' ? <Sub title="작업 폴더">📁 {rootName}</Sub> : undefined}>
+      <ViewHeader title="Document" end={
+          conn === 'ready' ? (
+            <>
+              <Sub title="작업 폴더">📁 {rootName}</Sub>{' '}
+              <Button size="sm" variant="ghost" onClick={connectFolder}>
+                폴더 바꾸기
+              </Button>
+            </>
+          ) : undefined
+        }>
         <Label>SIV 자료 자동 작성 · 매일 아침 새 SIV 일정을 확인해 만들어 둬요</Label>
       </ViewHeader>
       {error && (
@@ -94,6 +103,16 @@ export function DocsView() {
           </p>
           <Button variant="solid" onClick={connectFolder}>
             폴더 연결
+          </Button>
+        </div>
+      )}
+      {conn === 'wrong' && (
+        <div className={s.connect}>
+          <p>
+            <strong>{rootName}</strong> 폴더는 작업 폴더가 아니에요. <strong>바탕 화면 → Claude → Document</strong> 폴더를 골라 주세요.
+          </p>
+          <Button variant="solid" onClick={connectFolder}>
+            폴더 다시 고르기
           </Button>
         </div>
       )}

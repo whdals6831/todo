@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { nowIso } from '@/domain/date.ts'
 import { allConfirmed, buildState, siteFolderName, type DocBuild, type DocConfirm, type DocRequest, type DocStatus, type MasterInfo } from '@/domain/docs.ts'
-import { folderSupported, freeName, listDirs, listFiles, permission, pickRoot, readJson, removeFile, savedRoot, writeFile, writeJson } from './folder.ts'
+import { findWorkFolder, folderSupported, freeName, listDirs, listFiles, permission, pickRoot, readJson, removeFile, savedRoot, writeFile, writeJson } from './folder.ts'
 
 export interface DocSite {
   folder: string
@@ -12,8 +12,8 @@ export interface DocSite {
 }
 
 interface DocsState {
-  /** none 폴더 없음 · prompt 허용 필요 · ready 읽음 · unsupported 브라우저 미지원 */
-  conn: 'none' | 'prompt' | 'ready' | 'unsupported' | 'loading'
+  /** none 폴더 없음 · prompt 허용 필요 · wrong 작업 폴더가 아님 · ready 읽음 · unsupported 브라우저 미지원 */
+  conn: 'none' | 'prompt' | 'wrong' | 'ready' | 'unsupported' | 'loading'
   rootName: string
   master: MasterInfo | null
   masterNew: string[]
@@ -28,7 +28,18 @@ interface DocsState {
 
 export const useDocs = create<DocsState>()(() => ({ conn: 'loading', rootName: '', master: null, masterNew: [], sites: [], builds: {}, watcherAt: '', error: '', loadedAt: 0 }))
 
+/** 사용자가 고른 폴더 (허용은 이 폴더에 받는다) */
+let picked: FileSystemDirectoryHandle | null = null
+/** 실제 작업 폴더 (고른 폴더이거나 그 안의 Document). 찾지 못하면 null 이라 아무것도 쓰지 않는다 */
 let root: FileSystemDirectoryHandle | null = null
+
+/** 고른 폴더에서 작업 폴더를 찾아 읽는다 */
+async function openPicked() {
+  root = picked && (await findWorkFolder(picked))
+  useDocs.setState({ builds: {}, watcherAt: '', error: '' })
+  if (root) await loadDocs()
+  else useDocs.setState({ conn: 'wrong', rootName: picked?.name || '', master: null, masterNew: [], sites: [] })
+}
 
 const REQUESTS = ['_job', '요청']
 const PROGRESS = ['_job', '진행']
@@ -101,18 +112,18 @@ export async function loadDocs() {
 /** 앱을 열 때: 기억해 둔 폴더가 이미 허용돼 있으면 조용히 읽는다 (묻지 않는다) */
 export async function initDocs() {
   if (!folderSupported()) return useDocs.setState({ conn: 'unsupported' })
-  root = await savedRoot()
-  if (!root) return useDocs.setState({ conn: 'none' })
-  const p = await permission(root as never, false).catch(() => 'prompt' as const)
-  if (p !== 'granted') return useDocs.setState({ conn: 'prompt', rootName: root.name })
-  await loadDocs()
+  picked = await savedRoot()
+  if (!picked) return useDocs.setState({ conn: 'none' })
+  const p = await permission(picked as never, false).catch(() => 'prompt' as const)
+  if (p !== 'granted') return useDocs.setState({ conn: 'prompt', rootName: picked.name })
+  await openPicked()
 }
 
 /** 버튼: 폴더 고르기 */
 export async function connectFolder() {
   try {
-    root = await pickRoot()
-    await loadDocs()
+    picked = await pickRoot()
+    await openPicked()
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return
     useDocs.setState({ error: '폴더를 연결하지 못했어요: ' + (e instanceof Error ? e.message : String(e)) })
@@ -121,9 +132,9 @@ export async function connectFolder() {
 
 /** 버튼: 기억한 폴더 다시 허용 */
 export async function allowFolder() {
-  if (!root) return connectFolder()
-  const p = await permission(root as never, true).catch(() => 'denied' as const)
-  if (p === 'granted') await loadDocs()
+  if (!picked) return connectFolder()
+  const p = await permission(picked as never, true).catch(() => 'denied' as const)
+  if (p === 'granted') await openPicked()
   else useDocs.setState({ conn: 'prompt' })
 }
 

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { nowIso } from '@/domain/date.ts'
-import { allConfirmed, buildState, siteFolderName, type DocBuild, type DocConfirm, type DocRequest, type DocStatus, type MasterInfo } from '@/domain/docs.ts'
-import { findWorkFolder, folderSupported, freeName, listDirs, listFiles, permission, pickRoot, readJson, removeFile, savedRoot, writeFile, writeJson } from './folder.ts'
+import { guessFileKind, type DocFileKind } from '@/domain/docFiles.ts'
+import { allConfirmed, buildState, sameDocSite, siteFolderName, type DocBuild, type DocConfirm, type DocRequest, type DocStatus, type MasterInfo } from '@/domain/docs.ts'
+import { findWorkFolder, folderSupported, freeName, listDirs, listFiles, moveFile, permission, pickRoot, readJson, removeFile, savedRoot, writeFile, writeJson } from './folder.ts'
 
 export interface DocSite {
   folder: string
@@ -144,17 +145,18 @@ export async function allowFolder() {
  */
 export async function addDocRequest(project: string, site: string, visitId: string | undefined, files: File[], note: string) {
   if (!root) throw new Error('작업 폴더가 연결되지 않았어요')
-  const folder = siteFolderName(site)
+  /* 이름을 조금 다르게 적어도 이미 있는 그 기관 폴더에 넣는다 */
+  const folder = useDocs.getState().sites.find((x) => x.folder === siteFolderName(site) || sameDocSite(x.folder, site))?.folder || siteFolderName(site)
   const base = ['기관', folder]
   const prev = await readJson<DocRequest>(root, [...base, 'request.json'])
   const taken = await listFiles(root, [...base, '첨부'])
   const at = nowIso()
-  const saved: { name: string; addedAt: string }[] = []
+  const saved: DocRequest['files'] = []
   for (const f of files) {
     const name = freeName(f.name, taken)
     taken.push(name)
     await writeFile(root, [...base, '첨부', name], f)
-    saved.push({ name, addedAt: at })
+    saved.push({ name, addedAt: at, kind: guessFileKind(f.name) })
   }
   const req: DocRequest = {
     project,
@@ -166,6 +168,33 @@ export async function addDocRequest(project: string, site: string, visitId: stri
     updatedAt: at,
   }
   await writeJson(root, [...base, 'request.json'], req)
+  await loadDocs()
+}
+
+/** 기관 기록에서 바뀐 부분만 고쳐 쓴다. 화면이 아니라 지금 폴더의 기록을 읽어 고친다 */
+async function patchRequest(s: DocSite, change: (r: DocRequest) => Partial<DocRequest>) {
+  if (!root) return
+  const path = ['기관', s.folder, 'request.json']
+  const cur: DocRequest = (await readJson<DocRequest>(root, path)) ?? {
+    project: s.status?.project || '', site: s.status?.site || s.folder, visitId: s.status?.visitId, files: [], answers: {}, notes: [], updatedAt: '',
+  }
+  await writeJson(root, path, { ...cur, ...change(cur), updatedAt: nowIso() } satisfies DocRequest)
+}
+
+/** 참고 파일의 종류를 바꾼다 */
+export async function setFileKind(s: DocSite, name: string, kind: DocFileKind) {
+  await patchRequest(s, (r) => ({
+    files: r.files.some((f) => f.name === name) ? r.files.map((f) => (f.name === name ? { ...f, kind } : f)) : [...r.files, { name, addedAt: nowIso(), kind }],
+  }))
+  await loadDocs()
+}
+
+/** 참고 파일을 뺀다: 지우지 않고 "뺀 파일" 폴더로 옮긴다 (다시 만들 때 쓰지 않는다) */
+export async function excludeFile(s: DocSite, name: string) {
+  if (!root) return
+  const taken = await listFiles(root, ['기관', s.folder, '뺀 파일'])
+  await moveFile(root, ['기관', s.folder, '첨부', name], ['기관', s.folder, '뺀 파일'], freeName(name, taken))
+  await patchRequest(s, (r) => ({ files: r.files.filter((f) => f.name !== name) }))
   await loadDocs()
 }
 

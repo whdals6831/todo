@@ -1,5 +1,6 @@
 import type { CalEvent, DateStr, Holidays } from '../types/domain.ts'
 import { addWorkdays } from './date.ts'
+import type { DocFileKind } from './docFiles.ts'
 import { siteCore } from './project.ts'
 
 /*
@@ -9,7 +10,8 @@ import { siteCore } from './project.ts'
  *   master/이전/                                 바뀌기 전 마스터
  *   master/새 파일/                              새로 올린 마스터 파일 (자동 작업이 마스터에 합친다)
  *   기관/<기관>/request.json                     Document 탭에서 추가한 기록·첨부 목록·채운 값
- *   기관/<기관>/첨부/                            첨부 파일
+ *   기관/<기관>/첨부/                            참고 파일
+ *   기관/<기관>/뺀 파일/                         화면에서 뺀 참고 파일 (자동 작업은 읽지 않는다)
  *   기관/<기관>/status.json                      자동 작업 결과 (자료 목록·바꾼 값·못 채운 값·검사)
  *   기관/<기관>/confirm.json                     확인 누른 기록
  *   _job/요청/<기관>.json                        "지금 만들기" 요청 (PC 프로그램 watch.mjs 가 가져가며 지운다)
@@ -24,7 +26,8 @@ export interface DocRequest {
   project: string
   site: string
   visitId?: string
-  files: { name: string; addedAt: string }[]
+  /** 참고 파일 (kind 가 없으면 파일 이름으로 짐작한다) */
+  files: { name: string; addedAt: string; kind?: DocFileKind }[]
   /** 채우지 못한 값에 적은 답 (값 이름 → 답) */
   answers: Record<string, string>
   /** 추가할 때 적은 메모 */

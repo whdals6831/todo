@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DOW, dow, localDay, localHM, md } from '@/domain/date.ts'
+import { DOC_FILE_KINDS, READABLE_HINT, fillsMissing, guessFileKind, isReadableFile, type DocFileKind } from '@/domain/docFiles.ts'
 import { DOC_DUE_BASIS, DOC_PROJECT, allConfirmed, confirmedOf, docDue, isBuilding, sameDocSite, siteFolderName, upcomingSivs, watcherAlive } from '@/domain/docs.ts'
 import { projShort } from '@/domain/project.ts'
-import { Button } from '@/components/ui/Button.tsx'
+import { Button, IconButton } from '@/components/ui/Button.tsx'
 import { Input, Select } from '@/components/ui/Field.tsx'
 import { ConfirmLine, EmptyState, Fold, Help, Label, Sub, ViewHeader } from '@/components/ui/Layout.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { useApp, useUi } from '@/store/ui.ts'
 import type { CalEvent } from '@/types/domain.ts'
-import { addDocRequest, allowFolder, cancelBuild, connectFolder, initDocs, loadBuilds, loadDocs, requestBuild, saveAnswers, setConfirmed, uploadMaster, useDocs, type DocSite } from './docsStore.ts'
+import { addDocRequest, allowFolder, cancelBuild, connectFolder, excludeFile, initDocs, loadBuilds, loadDocs, requestBuild, saveAnswers, setConfirmed, setFileKind, uploadMaster, useDocs, type DocSite } from './docsStore.ts'
 import s from './Docs.module.css'
 
 /** 입력 중인 기관·메모 (다른 화면에 다녀와도 남는다) */
@@ -338,12 +339,8 @@ function SiteCard({ row }: { row: Row }) {
           </tbody>
         </table>
       )}
+      <RefFiles row={row} project={project} />
       {st && <Checks doc={doc!} draft={draft} setDraft={setDraft} />}
-      {doc && doc.attached.length > 0 && (
-        <p className={s.attached}>
-          <Sub>첨부 {doc.attached.length}</Sub> {doc.attached.join(' · ')}
-        </p>
-      )}
       {doc?.request?.notes?.length ? (
         <p className={s.attached}>
           <Sub>메모</Sub> {doc.request.notes.join(' · ')}
@@ -437,6 +434,120 @@ function BuildBar({ row, hasConfirmed, draft, clearDraft }: { row: Row; hasConfi
       )}
       {build?.state === 'failed' && <span className={s.warn}>{build.message}</span>}
       {err && <span className={s.warn}>{err}</span>}
+    </div>
+  )
+}
+
+/**
+ * 참고 파일: 종류마다 어떤 빈 값을 채울 수 있는지 보여 주고, 한 번에 여러 개를 넣는다.
+ * 종류는 파일 이름으로 정해지고 바꿀 수 있다. 값은 "지금 다시 만들기" 때 읽는다
+ */
+function RefFiles({ row, project }: { row: Row; project: string }) {
+  const doc = row.doc
+  const folder = doc?.folder || siteFolderName(row.site)
+  const building = useDocs((d) => isBuilding(d.builds[folder]))
+  const ref = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [over, setOver] = useState(false)
+  const missing = doc?.status?.missing
+  const files = (doc?.attached || []).map((name) => ({ name, kind: doc?.request?.files.find((f) => f.name === name)?.kind ?? guessFileKind(name) }))
+  const locked = busy || building
+
+  const run = async (what: () => Promise<void>, done: string) => {
+    setBusy(true)
+    setMsg('')
+    try {
+      await what()
+      setMsg(done)
+    } catch (e) {
+      setMsg('하지 못했어요: ' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const add = (list: File[]) => {
+    if (!list.length || locked) return
+    const bad = list.filter((f) => !isReadableFile(f.name))
+    const good = list.filter((f) => isReadableFile(f.name))
+    const badMsg = bad.length ? `${bad.map((f) => f.name).join(', ')} 은(는) 읽을 수 없는 형식이라 넣지 않았어요. ${READABLE_HINT}.` : ''
+    if (!good.length) return setMsg(badMsg)
+    void run(() => addDocRequest(project, row.site, row.visit?.id, good, ''), `${good.length}개를 넣었어요. 종류가 맞는지 보고 만들기를 누르면 값을 읽어 채워요. ${badMsg}`)
+  }
+
+  return (
+    <div
+      className={over ? s.refs + ' ' + s.refsOver : s.refs}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setOver(false)
+        add([...e.dataTransfer.files])
+      }}
+    >
+      <div className={s.refsHead}>
+        <span>참고 파일 {files.length || ''}</span>
+        <input
+          ref={ref}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            add([...(e.target.files || [])])
+            e.target.value = ''
+          }}
+        />
+        <Button size="sm" disabled={locked} onClick={() => ref.current?.click()}>
+          {busy ? '처리 중…' : '+ 파일 추가'}
+        </Button>
+        <Sub>{building ? '만드는 중에는 바꿀 수 없어요' : '여러 개를 고르거나 여기로 끌어다 놓으세요'}</Sub>
+      </div>
+      <ul className={s.kinds}>
+        {DOC_FILE_KINDS.filter((k) => k.fills.length).map((k) => {
+          const has = files.some((f) => f.kind === k.kind)
+          const can = missing ? fillsMissing(k.kind, missing) : k.fills
+          return (
+            <li key={k.kind} title={k.hint} className={!has && can.length ? s.kindOpen : undefined}>
+              <strong>
+                {has ? '✓ ' : ''}
+                {k.label}
+              </strong>{' '}
+              <span>{can.length ? can.join(', ') : '채울 값 없음'}</span>
+            </li>
+          )
+        })}
+      </ul>
+      {files.map((f) => (
+        <div key={f.name} className={s.refRow}>
+          <select aria-label={f.name + ' 종류'} value={f.kind} disabled={locked} onChange={(e) => doc && void run(() => setFileKind(doc, f.name, e.target.value as DocFileKind), '종류를 바꿨어요.')}>
+            {DOC_FILE_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          <span title={f.name}>
+            {f.name}
+            {!isReadableFile(f.name) && <em> · 읽을 수 없는 형식</em>}
+          </span>
+          <IconButton variant="mini" label={f.name + ' 빼기'} title="빼기 (지우지 않고 '뺀 파일' 폴더로 옮겨요)" disabled={locked} onClick={() => doc && void run(() => excludeFile(doc, f.name), "뺐어요. 파일은 '뺀 파일' 폴더에 있어요. 다시 만들면 이 파일의 값은 쓰지 않아요.")}>
+            ×
+          </IconButton>
+        </div>
+      ))}
+      {msg && (
+        <p className={s.info} role="status">
+          {msg}
+        </p>
+      )}
     </div>
   )
 }

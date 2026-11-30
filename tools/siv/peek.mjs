@@ -12,10 +12,18 @@ const show = (label, t) => {
   console.log(`[${label}] ${t.slice(0, 400)}`)
 }
 
+/** 변경 내용 추적에서 지운 글자(옮기기 전 글자 포함)와 글상자의 중복 사본은 뺀다 — 지금 문서에 보이는 글자만 */
+const current = (x) =>
+  x
+    .replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '')
+    .replace(/<w:delText\b[^>]*>[^<]*<\/w:delText>|<w:delInstrText\b[^>]*>[^<]*<\/w:delInstrText>/g, '')
+    .replace(/<w:moveFrom\b[^>]*\/>/g, '')
+    .replace(/<w:moveFrom\b[^>]*>[\s\S]*?<\/w:moveFrom>/g, '')
+
 if (/\.(docx|docm)$/i.test(path)) {
   const z = readZip(path)
   for (const part of z.names.filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n)))
-    (z.text(part).match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach((p, i) => show(`${part.replace('word/', '')} ${i + 1}`, strip(p)))
+    (current(z.text(part)).match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach((p, i) => show(`${part.replace('word/', '')} ${i + 1}`, strip(p)))
 } else if (/\.pptx$/i.test(path)) {
   const z = readZip(path)
   for (const part of z.names.filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)))

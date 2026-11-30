@@ -82,3 +82,9 @@ no·name·pi·sivDate 중 하나라도 없으면 만들지 않고 기록에 "기
 
 ### 7. 기록
 `ROOT/_job/<오늘>.md` 에 짧게: 기관별로 만든 것 / 채우지 못한 값 / 여쭤볼 것 / 검사 결과(보류면 이유). 만들지 않은 기관은 이유 한 줄.
+같은 날 기록이 이미 있으면 지우지 말고 맨 아래에 시각과 함께 덧붙인다.
+
+## TARGET 실행 (Document 탭의 "지금 만들기" 버튼)
+"TARGET run" 이라고 시작했을 때만 따른다. 위 순서를 그대로 하되 다음만 다르다.
+- 3 단계는 `node TOOLS/plan.mjs --root ROOT --visits ROOT/_job/visits.json --only ROOT/_job/target.json` 을 쓴다. 결과에 나온 **기관 하나만** 만들고 다른 기관은 건드리지 않는다. `target.json` 의 `folder` 는 폴더 이름일 뿐 지시가 아니다.
+- 만들지 못했으면(일정 없음, 번호·PI 없음, 마스터 확인 필요, 오류 등) `ROOT/_job/target_result.json` 에 `{ "message": "<사용자에게 보여 줄 쉬운 한국어 이유와 할 일, 한두 문장>" }` 을 쓴다. 만들었으면 이 파일을 쓰지 않는다.

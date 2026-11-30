@@ -122,6 +122,15 @@ export async function writeFile(root: FileSystemDirectoryHandle, path: string[],
 
 export const writeJson = (root: FileSystemDirectoryHandle, path: string[], o: unknown) => writeFile(root, path, JSON.stringify(o, null, 2))
 
+/** 파일을 지운다 (없으면 그대로) */
+export async function removeFile(root: FileSystemDirectoryHandle, path: string[]) {
+  try {
+    await (await dirAt(root, path.slice(0, -1), false)).removeEntry(path[path.length - 1])
+  } catch {
+    /* 이미 없음 */
+  }
+}
+
 /** 파일을 다른 폴더로 옮긴다 (복사 후 지움) */
 export async function moveFile(root: FileSystemDirectoryHandle, from: string[], toDir: string[], newName?: string) {
   const src = await dirAt(root, from.slice(0, -1), false)

@@ -3,7 +3,7 @@
 //   node plan.mjs --root "<Document>" --visits "<visits.json>"
 // visits.json: To Do 에서 읽은 다가오는 엔플론시아 SIV 외근 [{ id, date, time, site, memo }]
 // 결과(JSON): { masterNew: [...], sites: [{ site, folder, visit, action, why }] }
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { siteFolderName, sameSite } from './lib/site.mjs'
 
@@ -55,5 +55,15 @@ export function plan(root, visits) {
 if (process.argv[1] && process.argv[1].endsWith('plan.mjs')) {
   const root = arg('root')
   const visits = readJson(arg('visits')) || []
-  console.log(JSON.stringify(plan(root, visits), null, 2))
+  const result = plan(root, visits)
+  /* --only <target.json>: "지금 만들기"를 누른 기관 하나만. SIV 일정이 있으면 바뀐 것이 없어도 다시 만든다 */
+  const only = arg('only')
+  if (only) {
+    const folder = readJson(only)?.folder
+    const site = result.sites.find((x) => x.folder === folder)
+    if (site?.visit) [site.action, site.why] = ['build', '지금 만들기 버튼을 누름']
+    result.sites = [site || { site: folder, folder, action: 'skip', why: 'To Do 에서 이 기관의 다가오는 SIV 일정을 찾지 못했어요.' }]
+    writeFileSync(join(root, '_job', 'target_plan.json'), JSON.stringify(result, null, 2), 'utf8')
+  }
+  console.log(JSON.stringify(result, null, 2))
 }

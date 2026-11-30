@@ -90,6 +90,18 @@
   margin-left: auto;
 }
 
+/* 지금 만들기 버튼과 진행 상태 */
+.build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.build .warn {
+  margin: 0;
+}
+
 /* 자료 표 */
 .items {
   width: 100%;

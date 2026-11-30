@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { DOW, dow, md } from '@/domain/date.ts'
-import { DOC_DUE_BASIS, DOC_PROJECT, allConfirmed, confirmedOf, docDue, sameDocSite, siteFolderName, upcomingSivs } from '@/domain/docs.ts'
+import { DOW, dow, localDay, localHM, md } from '@/domain/date.ts'
+import { DOC_DUE_BASIS, DOC_PROJECT, allConfirmed, confirmedOf, docDue, isBuilding, sameDocSite, siteFolderName, upcomingSivs, watcherAlive } from '@/domain/docs.ts'
 import { projShort } from '@/domain/project.ts'
 import { Button } from '@/components/ui/Button.tsx'
 import { Input, Select } from '@/components/ui/Field.tsx'
-import { EmptyState, Fold, Help, Label, Sub, ViewHeader } from '@/components/ui/Layout.tsx'
+import { ConfirmLine, EmptyState, Fold, Help, Label, Sub, ViewHeader } from '@/components/ui/Layout.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { useApp, useUi } from '@/store/ui.ts'
 import type { CalEvent } from '@/types/domain.ts'
-import { addDocRequest, allowFolder, connectFolder, initDocs, loadDocs, saveAnswers, setConfirmed, uploadMaster, useDocs, type DocSite } from './docsStore.ts'
+import { addDocRequest, allowFolder, cancelBuild, connectFolder, initDocs, loadBuilds, loadDocs, requestBuild, saveAnswers, setConfirmed, uploadMaster, useDocs, type DocSite } from './docsStore.ts'
 import s from './Docs.module.css'
 
 /** 입력 중인 기관·메모 (다른 화면에 다녀와도 남는다) */
@@ -24,6 +24,8 @@ interface Row {
   site: string
   visit?: CalEvent
   doc?: DocSite
+  /** To Do 에 다가오는 SIV 일정이 있어 지금 만들 수 있다 */
+  buildable?: boolean
 }
 
 export function DocsView() {
@@ -42,6 +44,23 @@ export function DocsView() {
     return () => window.removeEventListener('focus', onFocus)
   }, [conn])
 
+  /* 만드는 중이면 3초마다, 아니면 15초마다 진행을 다시 읽는다 (끝나면 전체를 다시 읽는다) */
+  const building = useDocs((d) => Object.values(d.builds).some(isBuilding))
+  useEffect(() => {
+    if (conn !== 'ready') return
+    let busy = false
+    const id = setInterval(async () => {
+      if (busy || document.hidden) return
+      busy = true
+      try {
+        if (await loadBuilds()) await loadDocs()
+      } finally {
+        busy = false
+      }
+    }, building ? 3000 : 15000)
+    return () => clearInterval(id)
+  }, [conn, building])
+
   /* 기관 목록: 폴더에 있는 기관 + 아직 폴더가 없는 다가오는 SIV */
   const visits = upcomingSivs(events.values(), today)
   const rows: Row[] = sites.map((d) => {
@@ -51,6 +70,7 @@ export function DocsView() {
     return { key: d.folder, site, visit, doc: d }
   })
   for (const v of visits) if (!rows.some((r) => r.visit?.id === v.id || sameDocSite(r.site, v.site || ''))) rows.push({ key: 'v:' + v.id, site: v.site || '', visit: v })
+  for (const r of rows) r.buildable = visits.some((v) => v.id === r.visit?.id || sameDocSite(v.site || '', r.site))
   const dateOf = (r: Row) => r.doc?.status?.visitDate || r.visit?.date || '9999'
   rows.sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
   const done = rows.filter((r) => r.doc?.status && allConfirmed(r.doc.status, r.doc.confirm))
@@ -104,7 +124,7 @@ export function DocsView() {
             </Fold>
           )}
           <Help className={s.foot}>
-            자동 작업은 매일 아침 To Do 의 엔플론시아 SIV 일정과 여기 첨부한 파일로 자료를 만들어요. 급하면 Document 폴더의 <strong>지금 만들기</strong>를 두 번 누르세요.
+            자동 작업은 매일 아침 To Do 의 엔플론시아 SIV 일정과 여기 첨부한 파일로 자료를 만들어요. 바로 필요하면 그 기관의 <strong>지금 만들기</strong>를 누르세요.
             결재 상신·메일 발송·eTMF 업로드·중앙문화사 등록은 하지 않아요.
           </Help>
         </>
@@ -238,9 +258,10 @@ function SiteCard({ row }: { row: Row }) {
   const due = docDue(visitDate, holidays)
   const confirmed = confirmedOf(st, doc?.confirm ?? null)
   const project = st?.project || doc?.request?.project || row.visit?.project || DOC_PROJECT
+  const [draft, setDraft] = useState<Record<string, string>>({})
   const stale = !!(st && doc?.request && doc.request.updatedAt > st.builtAt)
   const moved = !!(st && row.visit && row.visit.date !== st.visitDate)
-  const badge = !st ? '만들 차례 — 다음 자동 작업 때 만들어요' : STATE_LABEL[st.state]
+  const badge = !st ? '아직 만들지 않음' : STATE_LABEL[st.state]
 
   return (
     <section className={s.group}>
@@ -254,8 +275,9 @@ function SiteCard({ row }: { row: Row }) {
           {badge}
         </Tag>
       </div>
-      {moved && <p className={s.warn}>To Do 의 SIV 날짜가 {md(row.visit!.date)} 로 바뀌었어요. 다음 자동 작업 때 다시 만들어요.</p>}
-      {stale && <p className={s.info}>새 첨부·답이 있어요. 다음 자동 작업 때 다시 만들어요.</p>}
+      <BuildBar row={row} hasConfirmed={Object.keys(confirmed).length > 0} draft={draft} clearDraft={() => setDraft({})} />
+      {moved && <p className={s.warn}>To Do 의 SIV 날짜가 {md(row.visit!.date)} 로 바뀌었어요. 지금 만들기를 누르거나 두면 다음 자동 작업 때 다시 만들어요.</p>}
+      {stale && <p className={s.info}>새 첨부·답이 있어요. 지금 만들기를 누르거나 두면 다음 자동 작업 때 다시 만들어요.</p>}
       {st && (
         <table className={s.items}>
           <thead>
@@ -283,7 +305,7 @@ function SiteCard({ row }: { row: Row }) {
                   <td>
                     {at ? (
                       <Button size="sm" variant="ghost" title="확인 취소" onClick={() => doc && setConfirmed(doc, it.key, false)}>
-                        ✓ {md(at.slice(0, 10))} 확인
+                        ✓ {md(localDay(at))} 확인
                       </Button>
                     ) : (
                       <Button size="sm" variant="solid" disabled={st.state === 'blocked'} title={st.state === 'blocked' ? '검사에 걸린 자료는 확인할 수 없어요' : ''} onClick={() => doc && setConfirmed(doc, it.key, true)}>
@@ -297,7 +319,7 @@ function SiteCard({ row }: { row: Row }) {
           </tbody>
         </table>
       )}
-      {st && <Checks doc={doc!} />}
+      {st && <Checks doc={doc!} draft={draft} setDraft={setDraft} />}
       {doc && doc.attached.length > 0 && (
         <p className={s.attached}>
           <Sub>첨부 {doc.attached.length}</Sub> {doc.attached.join(' · ')}
@@ -327,10 +349,90 @@ function SiteCard({ row }: { row: Row }) {
   )
 }
 
+/**
+ * "지금 만들기" 버튼과 진행 상태. 저장하지 않은 답이 있으면 먼저 저장한다.
+ * 실제로 만드는 것은 PC 프로그램(tools/siv/watch.mjs)이라, 꺼져 있으면 켜질 때까지 기다린다고 알린다
+ */
+function BuildBar({ row, hasConfirmed, draft, clearDraft }: { row: Row; hasConfirmed: boolean; draft: Record<string, string>; clearDraft: () => void }) {
+  const folder = row.doc?.folder || siteFolderName(row.site)
+  const build = useDocs((d) => d.builds[folder])
+  const watcherAt = useDocs((d) => d.watcherAt)
+  const [asking, setAsking] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [err, setErr] = useState('')
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(id)
+  }, [])
+  const alive = watcherAlive(watcherAt, now)
+  const busy = isBuilding(build)
+
+  const start = async () => {
+    setAsking(false)
+    setSending(true)
+    setErr('')
+    try {
+      if (row.doc && Object.keys(draft).length) {
+        await saveAnswers(row.doc, draft)
+        clearDraft()
+      }
+      await requestBuild(folder)
+    } catch (e) {
+      setErr('요청하지 못했어요: ' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const minutes = build?.startedAt ? Math.max(0, Math.floor((now - Date.parse(build.startedAt)) / 60000)) : 0
+  return (
+    <div className={s.build} aria-live="polite">
+      {asking ? (
+        <ConfirmLine message="다시 만들면 눌러 둔 확인이 풀려요. 지금 파일은 '이전 결과' 폴더에 남아요." confirmLabel="다시 만들기" onConfirm={start} onCancel={() => setAsking(false)} />
+      ) : (
+        <Button
+          size="sm"
+          variant="solid"
+          disabled={busy || sending || !row.buildable}
+          title={row.buildable ? '이 기관 자료만 바로 만들어요 (5~10분)' : 'To Do 에 다가오는 SIV 일정이 있어야 만들 수 있어요'}
+          onClick={() => (hasConfirmed ? setAsking(true) : void start())}
+        >
+          {busy ? '만드는 중…' : row.doc?.status ? '지금 다시 만들기' : '지금 만들기'}
+        </Button>
+      )}
+      {!row.buildable && !busy && <Sub>To Do 에 다가오는 SIV 일정이 있어야 만들 수 있어요</Sub>}
+      {build?.state === 'queued' && (
+        <>
+          <Sub>{alive ? '차례를 기다리는 중이에요' : 'PC 프로그램이 꺼져 있어요. 켜지면 바로 시작해요 (PC 를 껐다 켜거나 다시 로그인해 보세요)'}</Sub>
+          <Button size="sm" variant="ghost" onClick={() => cancelBuild(folder)}>
+            요청 취소
+          </Button>
+        </>
+      )}
+      {build?.state === 'running' && <Sub>{alive ? `만드는 중이에요 · ${minutes ? minutes + '분째' : '방금 시작'} (보통 5~10분). 다른 화면을 봐도 계속돼요` : 'PC 프로그램이 응답하지 않아요. PC 가 켜져 있는지 확인해 주세요'}</Sub>}
+      {build?.state === 'done' && build.finishedAt && (
+        <Sub>
+          ✓ {md(localDay(build.finishedAt))} {localHM(build.finishedAt)} · {build.message}
+        </Sub>
+      )}
+      {build?.state === 'failed' && <span className={s.warn}>{build.message}</span>}
+      {err && <span className={s.warn}>{err}</span>}
+    </div>
+  )
+}
+
+interface ChecksProps {
+  doc: DocSite
+  /** 적었지만 아직 저장하지 않은 답 (지금 만들기를 누르면 함께 저장된다) */
+  draft: Record<string, string>
+  setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void
+}
+
 /** 채우지 못한 값(답 적기)·여쭤볼 것·검사 결과 */
-function Checks({ doc }: { doc: DocSite }) {
+function Checks({ doc, draft, setDraft }: ChecksProps) {
   const st = doc.status!
-  const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(doc.request?.answers || {}) }))
+  const answers: Record<string, string> = { ...(doc.request?.answers || {}), ...draft }
   const [saved, setSaved] = useState(false)
   const failed = st.checks.render.filter((r) => !r.ok)
   const left = st.checks.leftovers
@@ -367,7 +469,7 @@ function Checks({ doc }: { doc: DocSite }) {
       {ask.length > 0 && (
         <div className={s.missing}>
           <Sub>
-            채우지 못한 값{st.assumed?.length ? ' · 임시로 넣은 값' : ''} — 적어 두면 다음 자동 작업 때 다시 만들어요
+            채우지 못한 값{st.assumed?.length ? ' · 임시로 넣은 값' : ''} — 적고 지금 다시 만들기를 누르면 바로 반영돼요
           </Sub>
           <div className={s.answerGrid}>
             {ask.map((k) => (
@@ -381,7 +483,7 @@ function Checks({ doc }: { doc: DocSite }) {
                   value={answers[k] || ''}
                   onChange={(e) => {
                     setSaved(false)
-                    setAnswers((a) => ({ ...a, [k]: e.target.value }))
+                    setDraft((a) => ({ ...a, [k]: e.target.value }))
                   }}
                   placeholder={st.missing.includes(k) ? '값' : '맞으면 비워 두기'}
                 />
@@ -391,7 +493,8 @@ function Checks({ doc }: { doc: DocSite }) {
           <Button
             size="sm"
             onClick={async () => {
-              await saveAnswers(doc, Object.fromEntries(Object.entries(answers).filter(([, v]) => v.trim())))
+              await saveAnswers(doc, draft)
+              setDraft(() => ({}))
               setSaved(true)
             }}
           >

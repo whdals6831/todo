@@ -12,6 +12,9 @@ import { siteCore } from './project.ts'
  *   기관/<기관>/첨부/                            첨부 파일
  *   기관/<기관>/status.json                      자동 작업 결과 (자료 목록·바꾼 값·못 채운 값·검사)
  *   기관/<기관>/confirm.json                     확인 누른 기록
+ *   _job/요청/<기관>.json                        "지금 만들기" 요청 (PC 프로그램 watch.mjs 가 가져가며 지운다)
+ *   _job/진행/<기관>.json                        그 요청의 진행·결과
+ *   _job/watcher.json                            PC 프로그램이 켜져 있다는 표시 (15초마다)
  */
 
 /** 자동 작성을 하는 과제 */
@@ -71,6 +74,24 @@ export interface MasterInfo {
   /** 새 파일을 받아 자동 작업이 아직 합치지 않음 */
   pending?: boolean
 }
+
+/** "지금 만들기" 진행 상태. queued 는 PC 프로그램이 아직 가져가지 않은 요청 */
+export interface DocBuild {
+  state: 'queued' | 'running' | 'done' | 'failed'
+  requestedAt: string
+  startedAt?: string
+  finishedAt?: string
+  message?: string
+}
+
+/** 요청 파일이 있으면 기다리는 중, 없으면 마지막 진행 상태 */
+export const buildState = (request: { requestedAt: string } | null, progress: DocBuild | null): DocBuild | null =>
+  request ? { state: 'queued', requestedAt: request.requestedAt } : progress
+
+export const isBuilding = (b: DocBuild | null | undefined) => b?.state === 'queued' || b?.state === 'running'
+
+/** PC 프로그램이 켜져 있나: 마지막 표시가 1분 안쪽 */
+export const watcherAlive = (at: string | undefined, now: number) => !!at && now - Date.parse(at) < 60_000
 
 /** 윈도우 폴더 이름으로 쓸 수 없는 글자를 바꾼다 */
 export const siteFolderName = (site: string) =>

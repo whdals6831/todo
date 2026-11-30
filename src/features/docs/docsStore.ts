@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { nowIso } from '@/domain/date.ts'
-import { allConfirmed, siteFolderName, type DocConfirm, type DocRequest, type DocStatus, type MasterInfo } from '@/domain/docs.ts'
-import { folderSupported, freeName, listDirs, listFiles, permission, pickRoot, readJson, savedRoot, writeFile, writeJson } from './folder.ts'
+import { allConfirmed, buildState, siteFolderName, type DocBuild, type DocConfirm, type DocRequest, type DocStatus, type MasterInfo } from '@/domain/docs.ts'
+import { folderSupported, freeName, listDirs, listFiles, permission, pickRoot, readJson, removeFile, savedRoot, writeFile, writeJson } from './folder.ts'
 
 export interface DocSite {
   folder: string
@@ -18,13 +18,59 @@ interface DocsState {
   master: MasterInfo | null
   masterNew: string[]
   sites: DocSite[]
+  /** "지금 만들기" 진행 (기관 폴더 이름 → 상태) */
+  builds: Record<string, DocBuild>
+  /** PC 프로그램이 마지막으로 켜져 있다고 표시한 시각 */
+  watcherAt: string
   error: string
   loadedAt: number
 }
 
-export const useDocs = create<DocsState>()(() => ({ conn: 'loading', rootName: '', master: null, masterNew: [], sites: [], error: '', loadedAt: 0 }))
+export const useDocs = create<DocsState>()(() => ({ conn: 'loading', rootName: '', master: null, masterNew: [], sites: [], builds: {}, watcherAt: '', error: '', loadedAt: 0 }))
 
 let root: FileSystemDirectoryHandle | null = null
+
+const REQUESTS = ['_job', '요청']
+const PROGRESS = ['_job', '진행']
+
+/** "지금 만들기" 진행만 다시 읽는다 (자주 부르므로 작은 파일만). 방금 끝난 기관이 있으면 전체를 다시 읽는다 */
+export async function loadBuilds() {
+  if (!root) return
+  const [reqs, progs, beat] = await Promise.all([listFiles(root, REQUESTS), listFiles(root, PROGRESS), readJson<{ at: string }>(root, ['_job', 'watcher.json'])])
+  const names = new Set([...reqs, ...progs].filter((n) => n.endsWith('.json')))
+  const builds: Record<string, DocBuild> = {}
+  const prev = useDocs.getState().builds
+  let finished = false
+  for (const n of names) {
+    const folder = n.slice(0, -5)
+    const [req, prog] = await Promise.all([
+      reqs.includes(n) ? readJson<{ requestedAt: string }>(root, [...REQUESTS, n]) : null,
+      progs.includes(n) ? readJson<DocBuild>(root, [...PROGRESS, n]) : null,
+    ])
+    /* PC 프로그램이 파일을 바꾸는 순간이라 못 읽었으면 앞의 상태를 그대로 둔다 */
+    const b = buildState(req, prog) ?? prev[folder]
+    if (!b) continue
+    builds[folder] = b
+    if (b.finishedAt && b.finishedAt !== prev[folder]?.finishedAt) finished = true
+  }
+  /* 켜짐 표시도 바뀌는 순간에 못 읽으면 앞의 값을 쓴다 (1분이 지나면 꺼진 것으로 보인다) */
+  useDocs.setState((d) => ({ builds, watcherAt: beat?.at || d.watcherAt }))
+  return finished
+}
+
+/** 버튼: 이 기관 자료를 지금 만들어 달라고 요청을 남긴다 */
+export async function requestBuild(folder: string) {
+  if (!root) return
+  await writeJson(root, [...REQUESTS, folder + '.json'], { requestedAt: nowIso() })
+  await loadBuilds()
+}
+
+/** 버튼: 아직 시작하지 않은 요청을 취소한다 */
+export async function cancelBuild(folder: string) {
+  if (!root) return
+  await removeFile(root, [...REQUESTS, folder + '.json'])
+  await loadBuilds()
+}
 
 /** 폴더 안 기록을 모두 다시 읽는다 */
 export async function loadDocs() {
@@ -45,6 +91,7 @@ export async function loadDocs() {
     )
     const master = await readJson<MasterInfo>(root, ['master', 'master.json'])
     const masterNew = await listFiles(root, ['master', '새 파일'])
+    await loadBuilds()
     useDocs.setState({ conn: 'ready', rootName: root.name, master, masterNew, sites, error: '', loadedAt: Date.now() })
   } catch (e) {
     useDocs.setState({ error: '폴더를 읽지 못했어요: ' + (e instanceof Error ? e.message : String(e)) })
@@ -121,7 +168,8 @@ export async function saveAnswers(s: DocSite, answers: Record<string, string>) {
     visitId: s.request?.visitId || s.status?.visitId,
     files: s.request?.files || [],
     notes: s.request?.notes || [],
-    answers: { ...(s.request?.answers || {}), ...answers },
+    /* 비운 답은 지운다 */
+    answers: Object.fromEntries(Object.entries({ ...(s.request?.answers || {}), ...answers }).filter(([, v]) => v.trim())),
     updatedAt: nowIso(),
   }
   await writeJson(root, ['기관', s.folder, 'request.json'], req)

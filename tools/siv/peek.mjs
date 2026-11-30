@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// 첨부 파일 글자 보기 (자동 작업이 값을 찾을 때). docx·pptx·xlsx(xlsm) 는 글자를, 그 밖의 파일은 이름만.
+// 첨부 파일 글자 보기 (자동 작업이 값을 찾을 때). docx·pptx·xlsx(xlsm)·msg 는 글자를, 그 밖의 파일은 이름만.
 //   node peek.mjs <파일> [찾을 말,찾을 말]
 // PDF·사진은 Claude 가 Read 로 직접 본다.
+import { readMsg } from './lib/msg.mjs'
 import { readZip, unxml } from './lib/zip.mjs'
 
 const [, , path, needle = ''] = process.argv
@@ -47,4 +48,11 @@ if (/\.(docx|docm)$/i.test(path)) {
       show(unxml(name), cells.filter(Boolean).join(' | '))
     }
   }
+} else if (/\.msg$/i.test(path)) {
+  const m = readMsg(path)
+  const who = (p) => p.map((x) => (x.email && x.name !== x.email ? `${x.name} <${x.email}>` : x.email || `${x.name} (주소 모름)`)).join(' ; ') || '(없음)'
+  show('제목', m.subject)
+  show('받는 사람', who(m.to))
+  show('참조', who(m.cc))
+  m.body.split(/\r?\n/).forEach((l, i) => show(`본문 ${i + 1}`, l.trim()))
 } else console.log('글자를 꺼낼 수 없는 파일입니다 (PDF·사진은 Read 로 보세요): ' + path)

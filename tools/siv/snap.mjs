@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 눈으로 확인할 쪽을 그림(PNG)으로: Enrollment log 1쪽, 07 Training 1쪽, PPT 1·9쪽, Pre-checklist, 검토용 1쪽
+// 눈으로 확인할 쪽을 그림(PNG)으로: Enrollment log 1쪽, 07 Training 1쪽, PPT 1·9쪽, Pre-checklist, 통합 워드(최종본·검토용) 앞쪽
 //   node snap.mjs --site-dir "<기관 폴더>"
 // build.mjs 가 만든 PDF(status.json checks.render)를 쓴다. 그림 경로를 한 줄씩 출력한다.
 import { spawnSync } from 'node:child_process'
@@ -21,6 +21,7 @@ const want = [
   [/^07\./, '1', 'training'],
   [/SIV PPT/i, '1,9', 'ppt'],
   [/pre-Checklist/i, '1', 'checklist'],
+  [/SIV Material_통합_/, '1,2', 'final'],
   [/^\[검토용\]/, '1', 'review'],
 ]
 for (const [re, pages, tag] of want) {

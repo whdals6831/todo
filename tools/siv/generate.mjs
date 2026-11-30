@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // 엔플론시아 SIV 자료 만들기
 //   node generate.mjs --master <마스터 zip> --basis <master.json> --values <values.json> --out <결과 폴더>
-// 마스터 원본은 읽기만 한다. 결과 폴더에 zip·검토용 원본·체크리스트·CL html 과 report.json 을 쓴다.
-// 검토용 통합 워드(lib/merge.mjs)와 CL .msg(cl-draft.ps1)는 build.mjs 가 이어서 만든다.
+// 마스터 원본은 읽기만 한다. 결과 폴더의 "최종본"(표시 없음)에 zip·체크리스트를 쓴다.
+// 노란 표시가 있는 낱개 문서는 최종본과 이름이 같아 헷갈리므로 파일로 쓰지 않고 build.mjs 에 바로 넘긴다.
+// 통합 워드(최종본·검토용, lib/merge.mjs)와 CL .msg(cl-draft.ps1)는 build.mjs 가 이어서 만든다.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readZip, writeZip, unxml, esc } from './lib/zip.mjs'
+import { stripHighlights } from './lib/marks.mjs'
 import * as X from './lib/ooxml.mjs'
 import * as R from './lib/rules.mjs'
 
@@ -16,8 +18,10 @@ const arg = (k) => {
 
 export function generate({ masterZip, basis, values: v, outDir }) {
   const work = join(outDir, '_작업')
-  const reviewDir = join(work, '검토용 원본')
-  mkdirSync(reviewDir, { recursive: true })
+  const finalDir = join(outDir, '최종본')
+  const reviewDir = join(outDir, '검토용 (노란 표시)')
+  for (const d of [work, finalDir, reviewDir]) mkdirSync(d, { recursive: true })
+  const merge = []
   const report = { changes: [], warnings: [], files: {}, review: [], missing: R.missingFields(v).map((k) => R.FIELD_LABEL[k]) }
   const note = (doc, field, value) => report.changes.push({ doc: R.DOC_TITLE[doc] || doc, field, value })
 
@@ -54,27 +58,29 @@ export function generate({ masterZip, basis, values: v, outDir }) {
     const { clean, review } = kind === 'ppt' ? processPptx(buf, kind, basis, v, report, note) : processDocx(buf, kind, basis, v, report, note)
     zipFiles.push([newName, clean])
     if (kind !== 'ppt') {
-      const rp = join(reviewDir, newName)
-      writeFileSync(rp, review)
-      report.review.push({ kind, title: R.DOC_TITLE[kind], path: rp })
+      report.review.push({ kind, title: R.DOC_TITLE[kind], name: newName })
+      merge.push({ name: newName, clean: stripHighlights(clean), review })
     }
   }
   /* 번호 순서대로 (00 → 11, PPT) */
+  /* 최종본: 서명만 받는 문서까지 색에 상관없이 하이라이트를 모두 지운다 */
+  for (const f of zipFiles) f[1] = stripHighlights(f[1])
   zipFiles.sort((a, b) => a[0].localeCompare(b[0], 'ko'))
-  report.review.sort((a, b) => a.path.localeCompare(b.path, 'ko'))
+  for (const list of [report.review, merge]) list.sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const tag = `${v.no}.${v.name}_${R.dot(v.sivDate)}`
-  const zipPath = join(outDir, `엔플론시아PMS_SIV Material_${tag}.zip`)
+  const zipPath = join(finalDir, `엔플론시아PMS_SIV Material_${tag}.zip`)
   writeZip(zipFiles, zipPath)
   report.files.material = zipPath
   report.files.materialList = zipFiles.map(([n]) => n)
-  report.files.review = join(outDir, `[검토용] 엔플론시아PMS_SIV Material_${tag}.docx`)
+  report.files.final = join(finalDir, `엔플론시아PMS_SIV Material_통합_${tag}.docx`)
+  report.files.review = join(reviewDir, `[검토용] 엔플론시아PMS_SIV Material_${tag}.docx`)
 
   /* ---- Pre-checklist ---- */
   if (checklist) {
     const base = checklist.replace(/^.*\//, '')
     const newName = R.renameFile(base, basis, v)
     const out = processChecklist(outer.get(checklist), basis, v, report, note)
-    const p = join(outDir, newName)
+    const p = join(finalDir, newName)
     writeFileSync(p, out)
     report.files.checklist = p
   } else report.warnings.push('마스터에 Pre-checklist 가 없습니다')
@@ -86,11 +92,13 @@ export function generate({ masterZip, basis, values: v, outDir }) {
     report.files.clTemplate = tpl
     report.files.clSubject = R.clSubject(v)
     report.files.clTo = v.email || ''
-    report.files.cl = join(outDir, R.renameFile(clMsg.replace(/^.*\//, ''), basis, v))
+    report.files.cl = join(finalDir, R.renameFile(clMsg.replace(/^.*\//, ''), basis, v))
     if (!v.email) report.warnings.push('CL 받는 사람 메일 주소가 없어 비워 두었습니다')
   } else report.warnings.push('마스터에 CL 메일이 없습니다')
 
-  writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2))
+  writeFileSync(join(work, 'report.json'), JSON.stringify(report, null, 2))
+  /* 합칠 낱개 문서 (report.json 에는 넣지 않는다) */
+  Object.defineProperty(report, 'merge', { value: merge, enumerable: false })
   return report
 }
 
@@ -139,11 +147,38 @@ function processDocx(buf, kind, basis, v, report, note) {
     review.set(part, Buffer.from(X.wReplacePart(xml, vals.map((x) => x.value), true), 'utf8'))
     clean.set(part, Buffer.from(X.wReplacePart(xml, vals.map((x) => x.value), false), 'utf8'))
   }
+  /* 이력서 "전자우편" 칸은 마스터에 표시가 없지만, PI 메일 주소를 알면 넣는다 (사용자 요청) */
+  if (kind === 'cv' && v.email) {
+    const part = 'word/document.xml'
+    const filled = [clean, review].map((m, i) => fillCvEmail(m.get(part).toString('utf8'), String(v.email).trim(), i === 1))
+    if (filled.every(Boolean)) {
+      clean.set(part, Buffer.from(filled[0], 'utf8'))
+      review.set(part, Buffer.from(filled[1], 'utf8'))
+      note(kind, '전자우편', String(v.email).trim())
+    } else report.warnings.push('03 이력서에서 빈 "전자우편:" 칸을 찾지 못했습니다 — 마스터가 바뀌었는지 확인 필요')
+  }
   /* 깨끗한 본: 규칙 없는 부분의 하이라이트(문단 기호 등 보이지 않는 것 포함)도 지운다 */
   for (const part of parts) clean.set(part, Buffer.from(clean.get(part).toString('utf8').replace(/<w:highlight w:val="yellow"\/>/g, ''), 'utf8'))
   const cleanFiles = X.wStripComments(clean)
   const reviewFiles = X.wStripComments(review)
   return { clean: writeZip([...cleanFiles]), review: writeZip([...reviewFiles]) }
+}
+
+/**
+ * 이력서의 "전자우편:" 뒤에 메일 주소를 같은 글꼴로 넣는다. hi 면 노란 표시를 단다 (검토용).
+ * "전자우편:" 만 적힌 빈 칸이 정확히 하나일 때만 넣고, 아니면 null
+ */
+function fillCvEmail(xml, email, hi) {
+  const label = (p) => unxml(p.xml.replace(/<[^>]+>/g, '')).replace(/\s+/g, '')
+  const found = X.wParagraphs(xml).filter((p) => /^전자우편[:：]$/.test(label(p)))
+  if (found.length !== 1) return null
+  const [{ start, end, xml: p }] = found
+  const rpr = (p.match(/<w:r(?=[\s>])[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/) || [])[1] || '<w:rPr></w:rPr>'
+  const mark = '<w:highlight w:val="yellow"/>'
+  /* rPr 안의 순서: highlight 는 sz·szCs 뒤, u·shd·lang 등의 앞 */
+  const marked = rpr.replace(/(?=<w:(?:u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b|<\/w:rPr>)/, mark)
+  const run = `<w:r>${hi ? marked : rpr}<w:t xml:space="preserve">${esc(email)}</w:t></w:r>`
+  return xml.slice(0, start) + p.replace(/<\/w:p>$/, run + '</w:p>') + xml.slice(end)
 }
 
 /**

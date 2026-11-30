@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { generate, processClHtml } from './generate.mjs'
 import { mergeDocx } from './lib/merge.mjs'
 import { findLeftovers } from './lib/check.mjs'
+import { findMarks, htmlHasMarks } from './lib/marks.mjs'
 import { FIELD_LABEL, missingFields } from './lib/rules.mjs'
 import { readZip } from './lib/zip.mjs'
 
@@ -35,6 +36,11 @@ export function build(siteDir, root) {
   const masterZip = join(root, 'master', master.file)
   const input = readJson(join(siteDir, 'values.json'))
   const v = input.values
+  /* Revision Reason 은 사용자가 따로 알려 준 내용이 없으면 항상 NA (사용자가 정함) */
+  if (!String(v.icfRevReason ?? '').trim()) v.icfRevReason = 'NA'
+  /* 메일 주소 모양이 이상하면(점·@ 빠짐 등) CL 받는 사람에 넣지 않고 묻는다 */
+  const badEmail = v.email && !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(String(v.email).trim()) ? String(v.email) : ''
+  v.email = badEmail ? '' : String(v.email ?? '').trim()
   const outDir = join(siteDir, '결과')
   /* 이전 결과는 지우지 않고 옮겨 둔다 (직접 고친 파일이 있을 수 있다) */
   if (existsSync(outDir)) {
@@ -48,6 +54,7 @@ export function build(siteDir, root) {
 
   /* CL 초안 */
   let clText = ''
+  let clHtml = ''
   if (report.files.clTemplate) {
     const htmlIn = join(work, 'cl_master.html')
     const metaIn = join(work, 'cl_meta.json')
@@ -64,24 +71,28 @@ export function build(siteDir, root) {
       ps('cl-draft.ps1', ['-Template', report.files.clTemplate, '-Html', htmlIn, '-Meta', metaIn, '-Out', report.files.cl, '-Result', res2])
       const r = readResult(res2, "CL 초안 만들기")
       if (!r.ok) report.warnings.push('CL 초안을 만들지 못했습니다: ' + r.error)
-      else clText = [r.subject, r.to, r.cc, r.body].join('\n')
+      else {
+        clText = [r.subject, r.to, r.cc, r.body].join('\n')
+        clHtml = r.html
+      }
     }
   }
 
-  /* 검토용 통합 워드 */
+  /* 통합 워드: 최종본(표시 없음)과 검토용(바꾼 곳 노란색) */
   const merged = { ok: false, error: '' }
   try {
-    writeFileSync(report.files.review, mergeDocx(report.review.map((r) => readFileSync(r.path))))
+    writeFileSync(report.files.final, mergeDocx(report.merge.map((r) => r.clean)))
+    writeFileSync(report.files.review, mergeDocx(report.merge.map((r) => r.review)))
     merged.ok = true
   } catch (e) {
     merged.error = e instanceof Error ? e.message : String(e)
   }
-  if (!merged.ok) report.warnings.push('검토용 통합 워드를 만들지 못했습니다: ' + merged.error)
+  if (!merged.ok) report.warnings.push('통합 워드를 만들지 못했습니다: ' + merged.error)
 
   /* 열어 보기 검사: 모든 파일을 Office 로 열어 PDF 로 저장해 본다 */
   const unzipDir = join(work, '열어보기')
   mkdirSync(unzipDir, { recursive: true })
-  const toRender = [report.files.checklist, merged.ok ? report.files.review : null].filter(Boolean)
+  const toRender = [report.files.checklist, ...(merged.ok ? [report.files.final, report.files.review] : [])].filter(Boolean)
   {
     /* zip 안 파일은 꺼내서 */
     const z = readZip(report.files.material)
@@ -99,20 +110,31 @@ export function build(siteDir, root) {
   /* 합친 쪽수 = 낱개 문서 쪽수의 합. 다르면 합치면서 모양이 밀린 것이다 */
   const base = (p) => basename(p)
   const pagesOf = (name) => rendered.find((x) => x.file === name)?.pages || 0
-  const wantPages = report.review.reduce((n, r) => n + pagesOf(base(r.path)), 0)
-  const gotPages = pagesOf(base(report.files.review))
-  const shifted = merged.ok && (!wantPages || gotPages !== wantPages)
-  if (shifted) report.warnings.push(`검토용 통합 워드가 ${gotPages}쪽인데 낱개 문서의 합은 ${wantPages}쪽입니다 — 모양이 밀렸는지 확인 필요`)
+  const wantPages = report.review.reduce((n, r) => n + pagesOf(r.name), 0)
+  const gotPages = [report.files.final, report.files.review].map((p) => pagesOf(base(p)))
+  const shifted = merged.ok && (!wantPages || gotPages.some((n) => n !== wantPages))
+  if (shifted) report.warnings.push(`통합 워드(최종본·검토용)가 ${gotPages.join('·')}쪽인데 낱개 문서의 합은 ${wantPages}쪽입니다 — 모양이 밀렸는지 확인 필요`)
 
   /* 표시가 없어 바꾸지 않지만 기관에 따라 달라지는 곳 */
   const questions = [...(input.questions || [])]
   if (v.dept !== master.basis.dept)
     questions.push(`03 이력서의 "진료과/직위: ${master.basis.dept} / 원장"은 노란 표시가 없어 그대로 두었습니다. 이 기관 진료과${v.dept ? '(' + v.dept + ')' : ''}에 맞는지 확인해 주세요`)
 
+  if (!(Number.parseInt(v.cases, 10) > 0))
+    questions.push('계약례를 몰라 Enrollment log(ISF 7.1 Screening·Enrollment log, 7.2 Identification log 공용)의 Subject No. 를 비워 두었어요. 계약례를 적거나 계약서를 넣고 다시 만들면 번호가 채워져요')
+  if (badEmail) questions.push(`PI 메일 주소 "${badEmail}" 의 모양이 이상해요(점이나 @ 가 빠졌는지 봐 주세요). CL 받는 사람과 이력서에는 넣지 않았어요`)
+
+  /* 최종본에 하이라이트·빨간 글씨·노란 칸이 하나라도 남으면 전달하지 않는다 */
+  const finals = [report.files.material, report.files.checklist, merged.ok && report.files.final].filter(Boolean)
+  const marks = findMarks(finals)
+  if (htmlHasMarks(clHtml)) marks.push({ file: 'CL 초안', mark: '노란 표시' })
+  for (const m of marks.slice(0, 20)) report.warnings.push(`최종본에 표시가 남았습니다: ${m.file} · ${m.mark}`)
+
   /* 이전 기관 정보 검색 */
   const sources = [
     { label: 'SIV Material zip', path: report.files.material },
     report.files.checklist && { label: 'Pre-checklist', path: report.files.checklist },
+    merged.ok && { label: '최종본 통합 워드', path: report.files.final },
     merged.ok && { label: '검토용 통합 워드', path: report.files.review },
     clText && { label: 'CL 초안', text: clText },
   ].filter(Boolean)
@@ -122,7 +144,7 @@ export function build(siteDir, root) {
   for (const o of left.overlap) report.warnings.push(`새 값에도 들어 있는 검색어라 직접 확인 필요: ${o.file} · "${o.term}" · …${o.context}…`)
   const complete = merged.ok && report.files.checklist && clText && report.files.materialList.length === 14
   const mismatch = report.warnings.some((w) => /≠|규칙은|규칙에 없는|알 수 없는 문서|찾지 못했습니다|칸이 없습니다/.test(w))
-  const ok = !renderFail.length && !left.hits.length && complete && !mismatch && !shifted
+  const ok = !renderFail.length && !left.hits.length && complete && !mismatch && !shifted && !marks.length
   const status = {
     project: input.project || 'MSD - 엔플론시아',
     site: input.site,
@@ -134,10 +156,11 @@ export function build(siteDir, root) {
     state: !ok ? 'blocked' : missing.length || questions.length ? 'needs-info' : 'ready',
     outDir,
     items: [
-      { key: 'material', type: 'SIV Material zip', path: report.files.material },
-      merged.ok && { key: 'review', type: '검토용 통합 워드', path: report.files.review },
-      report.files.checklist && { key: 'checklist', type: 'Pre-checklist', path: report.files.checklist },
-      clText && { key: 'cl', type: 'CL 초안', path: report.files.cl },
+      { key: 'material', type: '최종본 · SIV Material zip', path: report.files.material },
+      merged.ok && { key: 'final', type: '최종본 · 통합 워드', path: report.files.final },
+      report.files.checklist && { key: 'checklist', type: '최종본 · Pre-checklist', path: report.files.checklist },
+      clText && { key: 'cl', type: '최종본 · CL 초안', path: report.files.cl },
+      merged.ok && { key: 'review', type: '검토용 · 통합 워드 (노란 표시, 올리지 않음)', path: report.files.review },
     ].filter(Boolean),
     values: Object.fromEntries(Object.keys(FIELD_LABEL).map((k) => [FIELD_LABEL[k], Array.isArray(v[k]) ? v[k].join(', ') : v[k] ?? ''])),
     sources: input.sources || {},
@@ -148,6 +171,7 @@ export function build(siteDir, root) {
     warnings: report.warnings,
     checks: {
       render: rendered.map((x) => ({ file: x.file, ok: x.ok, pages: x.pages, error: x.error, pdf: x.pdf })),
+      marks: marks.slice(0, 50),
       leftovers: left.hits.slice(0, 50),
       overlap: left.overlap.slice(0, 20),
     },

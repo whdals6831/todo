@@ -43,13 +43,14 @@
 | contract (계약서) | "목표 조사 증례수: N례" → cases · 날짜 → contractDate · "조사담당자 (소속/직급/성명)" 에 이름이 있으면 subI. 빈칸이면 비운다 · 서명란의 "주  소 :" 가운데 **기관 주소** → address. 서명란에는 의뢰사(갑) 주소가 먼저, 기관(을) 주소가 다음에 나오므로 의뢰사 주소를 쓰지 않는다 |
 | edc (EDC 사용자 등록 신청서) | **Site Code 가 이 기관 번호인 줄만.** Role 이 PI 인 줄의 E-mail → email · "기관 계약례" → cases · "계약일" → contractDate (`(P)` 가 붙으면 contractPlanned=true) · "IRB 승인일" 이 NA 가 아니면 questions 로 알린다. 신청서의 날짜를 edcDate 로 쓰지 않는다 |
 | contact (연락처 엑셀) | **Site No. 가 이 기관 번호인 줄만.** Role PI 줄의 M.P → phone1 · Tel → phone2 · e-mail → email · 증례수 → cases. M.P 칸에 휴대폰(010 등)이 아닌 번호가 있으면 비우고 questions 에 적는다. Role SI 줄의 Name → subI. "연락처"(MR·PSR 담당자) 칸은 쓰지 않는다 |
+| cl (CL: Confirmation Letter — msg·docx·PDF) | **받는 사람(To)** 이 PI 한 명일 때 그 메일 주소 → email. 먼저 제목·본문의 기관 번호·기관명·PI 가 이 기관인지 확인한다(다른 기관 CL 이면 아래 "다른 기관 파일" 규칙). 참조(CC)·보낸 사람·서명란의 주소, 회사·의뢰사 주소(tigermedgrp·dreamcis·msd·merck 등)는 쓰지 않는다. To 가 여러 명이면 이름이나 본문으로 PI 의 주소가 분명할 때만 쓰고, 아니면 비우고 questions 에 적는다. docx·PDF 에 주소가 없으면 비운다. CL 의 다른 내용(날짜·참석자 등)은 값으로 쓰지 않고, 이번 자료와 방문일·시간·장소가 다르면 questions 에만 적는다 |
 | other (기타) | 이력서·메일·사진 등. 이 기관·PI 의 것이 분명한 값만 |
 
 - 여러 기관이 있는 엑셀은 `node TOOLS/peek.mjs <파일> "Site No.,Site Code,=039"` 처럼 머리 줄과 이 기관 번호로 걸러서 읽고, **다른 기관의 값은 쓰거나 기록하지 않는다.** 걸러진 줄의 기관 번호 칸과 기관명이 정말 이 기관인지 확인한다.
 - **다른 기관 파일이 섞였는지 확인한다.** 파일 이름이나 내용의 기관 번호·기관명·PI 가 이 기관과 다르면 그 파일의 값은 하나도 쓰지 않고 questions 에 "○○ 파일은 다른 기관(…) 것으로 보여요. 맞는 파일인지 확인해 주세요" 라고 적는다.
 - 같은 종류의 파일이 여러 개이거나 파일끼리 값이 다르면 고르지 않는다. 그 값은 비우고, 파일 이름과 값을 questions 에 모두 적어 어느 쪽인지 묻는다. (사용자가 answers 에 적은 값이 있으면 그 값을 쓴다.)
 - `첨부` 폴더만 읽는다. `뺀 파일` 폴더는 읽지 않는다. 이전 `values.json` 의 값도 이어 쓰지 말고 지금 있는 파일에서 다시 찾는다.
-- 읽지 못한 파일(doc·xls·hwp·zip·암호 걸린 파일 등)은 questions 에 파일 이름과 함께 "읽지 못했어요" 라고 적는다.
+- 읽지 못한 파일(doc·xls·hwp·zip·eml·암호 걸린 파일 등)은 questions 에 파일 이름과 함께 "읽지 못했어요" 라고 적는다.
 
 **우선순위: Document 탭의 답(answers) > 첨부 파일 > To Do > 웹 검색.** 출처를 `sources` 에 적는다 (예: `"계약례": "계약서 draft 13번째 줄"`).
 
@@ -58,12 +59,13 @@
 | no · name · pi | To Do 기관 칸 `039. 기관명(PI 이름)`. 첨부의 기관명·PI 와 다르면 To Do 값을 넣고 questions 에 "어느 쪽이 맞는지" 적는다 |
 | sivDate · sivTime | To Do 일정 날짜·시간 (`YYYY-MM-DD`, `HH:MM`) |
 | address | 답·계약서의 기관 주소가 있으면 그것을 쓰고, 웹 검색 주소와 건물이 다르면 questions 에 둘 다 적는다 (층·동 이름 표기만 다른 것은 묻지 않는다). 없으면 웹 검색으로 기관 도로명 주소 (병원 홈페이지·지도·심평원). 시·도부터 전체(예: `서울특별시 ○○구 ○○대로 1, 101호`). To Do 메모의 "주소" 와 다르면 questions 에 적는다. 찾지 못하면 비운다 |
-| phone1 · phone2 · email · dept | 첨부·답만 (PI 휴대폰 · 기관 전화(Site ICF 의 담당의사 연락처) · PI 메일 · 진료과). 기관 이름으로 진료과를 짐작하지 않는다 |
+| phone1 · phone2 · email · dept | email 은 CL 받는 사람과 **03 이력서 전자우편 칸에 함께** 들어간다. 첨부·답만 (PI 휴대폰 · 기관 전화(Site ICF 의 담당의사 연락처) · PI 메일 · 진료과). 기관 이름으로 진료과를 짐작하지 않는다 |
+| email (답에 오타가 있을 때) | 답의 메일 주소 모양이 틀렸고(`@` 나 마지막 점이 없음) 이 기관 CL 등 첨부에 올바른 PI 주소가 있으면 **첨부의 주소**를 쓰고, questions 에 "답의 주소는 모양이 이상해서 CL 의 주소를 썼어요"라고 두 주소를 함께 적는다. 둘 다 모양이 맞는데 다르면 답을 쓰고 questions 에 적는다. 첨부에 없으면 답을 그대로 둔다 (build 가 걸러서 묻는다). 주소를 추측해서 고치지 않는다 |
 | subI | 첨부·답에 Sub-I(계약서의 조사담당자) 이름이나 "없음/NA" 가 적혀 있을 때만. 계약서에 PI 만 있다고 NA 로 짐작하지 않는다 |
 | contractDate · contractPlanned | 서명된 계약서의 날짜면 그 날짜(contractPlanned=false). draft 계약서 파일 이름의 날짜(`_2026.12.01_Draft`)면 그 날짜에 contractPlanned=true |
 | cases | 계약서 "목표 조사 증례수: N례" → 숫자 |
 | icfVer | Site ICF 머리글 `Site No.039_V1.0 / 2026-11-26` 과 파일 이름 `Site No.039_V1.0_26Nov2026` → `1.0_20261126` |
-| icfRevReason | 첨부·답만. 버전을 보고 NA 로 짐작하지 않는다 |
+| icfRevReason | **항상 `NA`** (사용자가 정한 값, 출처 "기본값 NA"). 사용자가 Document 탭의 답·메모에 이 기관의 Revision Reason 을 직접 적었을 때만 그 내용을 쓴다. 첨부 파일이나 ICF 버전을 보고 바꾸지 않고, 빈 값으로 두거나 묻지 않는다 |
 | isfVols · icfCopies · pptCopies | 인쇄제작의뢰서·첨부·답 (숫자만) |
 | investigators | 참석 연구진 목록 `["PI 홍길동", "Sub-I 김철수"]` — 첨부·답·메모에 참석자로 적힌 사람만. 없으면 `[]` (PI 만 온다고 짐작하지 않는다) |
 | mainContact | 첨부·답·메모만. 없으면 비운다 |
@@ -94,6 +96,7 @@ no·name·pi·sivDate 중 하나라도 없으면 만들지 않고 기록에 "기
 
 ### 6. 눈으로 확인
 `node TOOLS/snap.mjs --site-dir "<기관 dir>"` 가 출력한 그림을 모두 Read 로 본다.
+`review` 로 시작하는 그림(검토용)만 노란 표시가 있어야 한다. **나머지 그림(최종본)에 하이라이트나 빨간 작성용 글씨가 보이면** 이상한 것이다 (PPT 의 원래 디자인 색은 괜찮다).
 글자 깨짐(□, ?, 이상한 기호), 글자 겹침·잘림, 이전 기관 이름, 엉뚱한 칸에 들어간 값이 보이면
 `status.json` 의 `warnings` 에 무엇이 이상한지 적고 `state` 를 `"blocked"` 로 바꾼다. 이상 없으면 그대로 둔다.
 

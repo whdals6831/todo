@@ -6,6 +6,7 @@ import { appStore } from '@/store/store.ts'
 import { setUi, setView, useApp, useUi } from '@/store/ui.ts'
 import { CalendarView, CellMenu } from '../calendar/CalendarView.tsx'
 import { EventModal } from '../event/EventModal.tsx'
+import { DocsView } from '../docs/DocsView.tsx'
 import { FulView } from '../ful/FulView.tsx'
 import { NotesView } from '../notes/NotesView.tsx'
 import { SearchView } from '../search/SearchView.tsx'
@@ -27,6 +28,7 @@ export function AppShell() {
         {view === 'cal' && <CalendarView />}
         {view === 'today' && <TodayView />}
         {view === 'all' && <AllTodosView />}
+        {view === 'docs' && <DocsView />}
         {view === 'ful' && <FulView />}
         {view === 'notes' && <NotesView />}
         {view === 'search' && <SearchView />}

@@ -4,15 +4,17 @@ import { todayCount } from '@/domain/daySets.ts'
 import { Button, LinkButton } from '@/components/ui/Button.tsx'
 import { supabase } from '@/store/supabase/client.ts'
 import { setUi, setView, ui, useApp, usePlanCtx, useUi, type View } from '@/store/ui.ts'
+import { docsPending, initDocs, useDocs } from '../docs/docsStore.ts'
 import { openEvent } from '../event/openEvent.ts'
 import { Commute } from './Commute.tsx'
 import { openTodoForView } from './shortcuts.ts'
 import s from './Sidebar.module.css'
 
-const MENU: [View, string, 'all' | 'today' | 'ful' | null][] = [
+const MENU: [View, string, 'all' | 'today' | 'docs' | 'ful' | null][] = [
   ['cal', '캘린더', null],
   ['all', '전체 할 일', 'all'],
   ['today', '오늘 할 일', 'today'],
+  ['docs', 'Document', 'docs'],
   ['ful', 'FUL 메모', 'ful'],
   ['notes', '업무 노트', null],
 ]
@@ -22,12 +24,18 @@ export function Sidebar() {
   const today = useUi((u) => u.today)
   const todos = useApp((st) => st.todos)
   const fuls = useApp((st) => st.fuls)
+  const docSites = useDocs((d) => d.sites)
   const ctx = usePlanCtx()
   const counts = {
     all: [...todos.values()].filter((x) => !x.done).length,
     today: todayCount(today, todos, ctx),
+    docs: docsPending(docSites),
     ful: [...fuls.values()].filter((f) => !f.todoId).length,
   }
+  /* 작업 폴더가 이미 허용돼 있으면 조용히 읽어 확인할 자료 수를 메뉴에 (묻지는 않는다) */
+  useEffect(() => {
+    if (useDocs.getState().conn === 'loading') void initDocs()
+  }, [])
   /* "10/18(일)" → "10월 18일 (일)" */
   const todayLabel = md(today).replace('/', '월 ').replace('(', '일 (')
 

@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "WebSearch",
+      "mcp__claude_ai_To_do__get_overview",
+      "mcp__claude_ai_To_do__list_items",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/plan.mjs\" *)",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/update-master.mjs\" *)",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/master-info.mjs\" *)",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/peek.mjs\" *)",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/build.mjs\" *)",
+      "Bash(node \"C:/Users/1-26-104/Desktop/Juhye Park/todo/tools/siv/snap.mjs\" *)",
+      "Edit(//c/Users/1-26-104/Desktop/Claude/Document/_job/**)",
+      "Edit(//c/Users/1-26-104/Desktop/Claude/Document/기관/*/values.json)",
+      "Edit(//c/Users/1-26-104/Desktop/Claude/Document/기관/*/status.json)",
+      "Edit(//c/Users/1-26-104/Desktop/Claude/Document/master/master.json)"
+    ],
+    "deny": ["WebFetch", "PowerShell", "Agent"]
+  }
+}

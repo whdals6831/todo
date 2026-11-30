@@ -1,0 +1,404 @@
+import { useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
+import { DOW, dow, md } from '@/domain/date.ts'
+import { DOC_DUE_BASIS, DOC_PROJECT, allConfirmed, confirmedOf, docDue, sameDocSite, siteFolderName, upcomingSivs } from '@/domain/docs.ts'
+import { projShort } from '@/domain/project.ts'
+import { Button } from '@/components/ui/Button.tsx'
+import { Input, Select } from '@/components/ui/Field.tsx'
+import { EmptyState, Fold, Help, Label, Sub, ViewHeader } from '@/components/ui/Layout.tsx'
+import { Tag } from '@/components/ui/Tag.tsx'
+import { useApp, useUi } from '@/store/ui.ts'
+import type { CalEvent } from '@/types/domain.ts'
+import { addDocRequest, allowFolder, connectFolder, initDocs, loadDocs, saveAnswers, setConfirmed, uploadMaster, useDocs, type DocSite } from './docsStore.ts'
+import s from './Docs.module.css'
+
+/** 입력 중인 기관·메모 (다른 화면에 다녀와도 남는다) */
+const useDraft = create<{ project: string; site: string; note: string }>()(() => ({ project: DOC_PROJECT, site: '', note: '' }))
+
+const STATE_LABEL = { ready: '확인 대기', 'needs-info': '채우지 못한 값 있음', blocked: '검사에 걸림 — 전달 보류' } as const
+const dayLabel = (d: string) => (d ? md(d).replace(/\(.\)$/, '') + '(' + DOW[dow(d)] + ')' : '날짜 없음')
+
+/** 기관 카드 하나에 보여 줄 것: 폴더 기록 + 그 기관의 다가오는 SIV 외근 */
+interface Row {
+  key: string
+  site: string
+  visit?: CalEvent
+  doc?: DocSite
+}
+
+export function DocsView() {
+  const conn = useDocs((d) => d.conn)
+  const error = useDocs((d) => d.error)
+  const rootName = useDocs((d) => d.rootName)
+  const sites = useDocs((d) => d.sites)
+  const events = useApp((st) => st.events)
+  const today = useUi((u) => u.today)
+
+  useEffect(() => {
+    if (conn === 'loading') void initDocs()
+    /* 다른 창(자동 작업)이 폴더를 바꿨을 수 있으니 이 화면으로 돌아오면 다시 읽는다 */
+    const onFocus = () => useDocs.getState().conn === 'ready' && void loadDocs()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [conn])
+
+  /* 기관 목록: 폴더에 있는 기관 + 아직 폴더가 없는 다가오는 SIV */
+  const visits = upcomingSivs(events.values(), today)
+  const rows: Row[] = sites.map((d) => {
+    const site = d.status?.site || d.request?.site || d.folder
+    const id = d.status?.visitId || d.request?.visitId
+    const visit = (id && events.get(id)) || visits.find((v) => sameDocSite(v.site || '', site))
+    return { key: d.folder, site, visit, doc: d }
+  })
+  for (const v of visits) if (!rows.some((r) => r.visit?.id === v.id || sameDocSite(r.site, v.site || ''))) rows.push({ key: 'v:' + v.id, site: v.site || '', visit: v })
+  const dateOf = (r: Row) => r.doc?.status?.visitDate || r.visit?.date || '9999'
+  rows.sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
+  const done = rows.filter((r) => r.doc?.status && allConfirmed(r.doc.status, r.doc.confirm))
+  const open = rows.filter((r) => !done.includes(r))
+
+  return (
+    <section>
+      <ViewHeader title="Document" end={conn === 'ready' ? <Sub title="작업 폴더">📁 {rootName}</Sub> : undefined}>
+        <Label>SIV 자료 자동 작성 · 매일 아침 새 SIV 일정을 확인해 만들어 둬요</Label>
+      </ViewHeader>
+      {error && (
+        <div className={s.notice} role="alert">
+          {error}
+        </div>
+      )}
+      {conn === 'unsupported' && <EmptyState>이 브라우저는 PC 폴더를 열 수 없어요. Chrome 이나 Edge 에서 열어 주세요.</EmptyState>}
+      {conn === 'none' && (
+        <div className={s.connect}>
+          <p>
+            처음 한 번만 작업 폴더를 연결해 주세요. <strong>바탕 화면 → Claude → Document</strong> 폴더를 고르고 "파일 편집 허용"을 누르면 돼요.
+          </p>
+          <Button variant="solid" onClick={connectFolder}>
+            폴더 연결
+          </Button>
+        </div>
+      )}
+      {conn === 'prompt' && (
+        <div className={s.connect}>
+          <p>
+            브라우저를 다시 열어서 <strong>{rootName}</strong> 폴더 허용을 한 번 더 받아야 해요.
+          </p>
+          <Button variant="solid" onClick={allowFolder}>
+            폴더 허용
+          </Button>
+          <Button onClick={connectFolder}>다른 폴더 고르기</Button>
+        </div>
+      )}
+      {conn === 'ready' && (
+        <>
+          <AddForm visits={visits} />
+          <MasterBar />
+          {!rows.length && <EmptyState>다가오는 엔플론시아 SIV 가 없어요. 기관을 추가하면 여기에 쌓여요.</EmptyState>}
+          {open.map((r) => (
+            <SiteCard key={r.key} row={r} />
+          ))}
+          {done.length > 0 && (
+            <Fold id="docs-done" label={'확인 완료 ' + done.length}>
+              {done.map((r) => (
+                <SiteCard key={r.key} row={r} />
+              ))}
+            </Fold>
+          )}
+          <Help className={s.foot}>
+            자동 작업은 매일 아침 To Do 의 엔플론시아 SIV 일정과 여기 첨부한 파일로 자료를 만들어요. 급하면 Document 폴더의 <strong>지금 만들기</strong>를 두 번 누르세요.
+            결재 상신·메일 발송·eTMF 업로드·중앙문화사 등록은 하지 않아요.
+          </Help>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** 맨 위 줄: 과제 · 기관 · 첨부 파일 · 메모 · 추가 */
+function AddForm({ visits }: { visits: CalEvent[] }) {
+  const projects = useApp((st) => st.projects)
+  const draft = useDraft()
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const siteRef = useRef<HTMLInputElement>(null)
+  const proj = projects.find((p) => p.name === DOC_PROJECT)
+  const options = [...new Set([...visits.map((v) => v.site || ''), ...(proj?.sites || [])].filter(Boolean))]
+
+  const add = async () => {
+    const typed = draft.site.trim()
+    if (!typed) return siteRef.current?.focus()
+    if (!files.length && !draft.note.trim()) return setMsg('첨부 파일이나 메모를 넣어 주세요')
+    /* 다가오는 SIV 일정과 같은 기관이면 그 일정의 이름을 쓴다 (폴더 이름을 맞추려고) */
+    const visit = visits.find((v) => sameDocSite(v.site || '', typed))
+    const site = visit?.site || typed
+    setBusy(true)
+    setMsg('')
+    try {
+      await addDocRequest(draft.project, site, visit?.id, files, draft.note.trim())
+      setMsg(`${siteFolderName(site)} 에 ${files.length ? '파일 ' + files.length + '개' : '메모'}를 넣었어요. 다음 자동 작업 때 반영돼요.`)
+      setFiles([])
+      useDraft.setState({ note: '' })
+      if (fileRef.current) fileRef.current.value = ''
+    } catch (e) {
+      setMsg('넣지 못했어요: ' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className={s.form}>
+        <Select aria-label="과제" options={[[DOC_PROJECT, projShort(projects, DOC_PROJECT) || DOC_PROJECT] as const]} value={draft.project} onChange={(v) => useDraft.setState({ project: v })} />
+        <Input ref={siteRef} list="docSites" value={draft.site} onChange={(e) => useDraft.setState({ site: e.target.value })} placeholder="기관 (예: 039. ○○의원(PI 홍길동))" aria-label="기관" />
+        <datalist id="docSites">
+          {options.map((x) => (
+            <option key={x} value={x} />
+          ))}
+        </datalist>
+        <input ref={fileRef} type="file" multiple hidden onChange={(e) => setFiles([...(e.target.files || [])])} />
+        <Button onClick={() => fileRef.current?.click()} title={files.map((f) => f.name).join('\n')}>
+          {files.length ? `📎 파일 ${files.length}개` : '📎 첨부 파일'}
+        </Button>
+        <Input
+          className={s.text}
+          value={draft.note}
+          onChange={(e) => useDraft.setState({ note: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void add()
+            }
+          }}
+          placeholder="메모 (예: 참석자 PI·Sub-I 김철수, 진료과 소아청소년과)"
+          aria-label="메모"
+        />
+        <Button variant="solid" onClick={add} disabled={busy}>
+          {busy ? '넣는 중…' : '추가'}
+        </Button>
+      </div>
+      {msg && <Help className={s.msg}>{msg}</Help>}
+    </>
+  )
+}
+
+/** 마스터: 지금 쓰는 마스터와 새 버전 올리기 */
+function MasterBar() {
+  const master = useDocs((d) => d.master)
+  const masterNew = useDocs((d) => d.masterNew)
+  const ref = useRef<HTMLInputElement>(null)
+  const [msg, setMsg] = useState('')
+  return (
+    <div className={s.master}>
+      <span className={s.masterLabel}>마스터</span>
+      <span className={s.masterName} title={master?.file}>
+        {master ? master.file : '없음 — 마스터 zip 을 올려 주세요'}
+        {master?.addedAt && <Sub> · {md(master.addedAt.slice(0, 10))} 등록</Sub>}
+      </span>
+      {masterNew.length > 0 && (
+        <Tag tone="warn" title={masterNew.join('\n')}>
+          새 파일 {masterNew.length}개 — 다음 자동 작업 때 마스터에 합쳐요
+        </Tag>
+      )}
+      <input
+        ref={ref}
+        type="file"
+        multiple
+        hidden
+        accept=".zip,.docx,.pptx,.xlsx,.msg"
+        onChange={async (e) => {
+          const fs = [...(e.target.files || [])]
+          if (!fs.length) return
+          try {
+            await uploadMaster(fs)
+            setMsg(`${fs.length}개를 올렸어요. zip 은 마스터 전체를, 파일 하나는 같은 문서만 바꿔요.`)
+          } catch (err) {
+            setMsg('올리지 못했어요: ' + (err instanceof Error ? err.message : String(err)))
+          }
+          e.target.value = ''
+        }}
+      />
+      <Button size="sm" onClick={() => ref.current?.click()}>
+        마스터 바꾸기
+      </Button>
+      {msg && <Sub className={s.masterMsg}>{msg}</Sub>}
+    </div>
+  )
+}
+
+/** 기관 하나: 자료 목록(자료 종류·확인 기한·확인), 채우지 못한 값, 검사 결과, 첨부 */
+function SiteCard({ row }: { row: Row }) {
+  const projects = useApp((st) => st.projects)
+  const holidays = useApp((st) => st.holidays)
+  const doc = row.doc
+  const st = doc?.status ?? null
+  const visitDate = st?.visitDate || row.visit?.date || ''
+  const visitTime = st?.visitTime || row.visit?.time || ''
+  const due = docDue(visitDate, holidays)
+  const confirmed = confirmedOf(st, doc?.confirm ?? null)
+  const project = st?.project || doc?.request?.project || row.visit?.project || DOC_PROJECT
+  const stale = !!(st && doc?.request && doc.request.updatedAt > st.builtAt)
+  const moved = !!(st && row.visit && row.visit.date !== st.visitDate)
+  const badge = !st ? '만들 차례 — 다음 자동 작업 때 만들어요' : STATE_LABEL[st.state]
+
+  return (
+    <section className={s.group}>
+      <div className={s.head}>
+        <Tag className={s.proj}>{projShort(projects, project)}</Tag>
+        <strong>{row.site}</strong>
+        <Sub>
+          SIV {dayLabel(visitDate)} {visitTime}
+        </Sub>
+        <Tag tone={!st || st.state === 'ready' ? 'default' : st.state === 'blocked' ? 'danger' : 'warn'} className={s.badge}>
+          {badge}
+        </Tag>
+      </div>
+      {moved && <p className={s.warn}>To Do 의 SIV 날짜가 {md(row.visit!.date)} 로 바뀌었어요. 다음 자동 작업 때 다시 만들어요.</p>}
+      {stale && <p className={s.info}>새 첨부·답이 있어요. 다음 자동 작업 때 다시 만들어요.</p>}
+      {st && (
+        <table className={s.items}>
+          <thead>
+            <tr>
+              <th>자료 종류</th>
+              <th>방문일</th>
+              <th title={DOC_DUE_BASIS}>확인 기한</th>
+              <th>파일</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {st.items.map((it) => {
+              const at = confirmed[it.key]
+              return (
+                <tr key={it.key} className={at ? s.doneRow : undefined}>
+                  <td>{it.type}</td>
+                  <td>{dayLabel(visitDate)}</td>
+                  <td title={DOC_DUE_BASIS}>{due ? dayLabel(due) : '-'}</td>
+                  <td className={s.path}>
+                    <button type="button" className={s.copy} title={it.path + '\n(눌러서 경로 복사)'} onClick={() => navigator.clipboard?.writeText(it.path)}>
+                      {it.path.replace(/^.*[\\/]/, '')}
+                    </button>
+                  </td>
+                  <td>
+                    {at ? (
+                      <Button size="sm" variant="ghost" title="확인 취소" onClick={() => doc && setConfirmed(doc, it.key, false)}>
+                        ✓ {md(at.slice(0, 10))} 확인
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="solid" disabled={st.state === 'blocked'} title={st.state === 'blocked' ? '검사에 걸린 자료는 확인할 수 없어요' : ''} onClick={() => doc && setConfirmed(doc, it.key, true)}>
+                        확인
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {st && <Checks doc={doc!} />}
+      {doc && doc.attached.length > 0 && (
+        <p className={s.attached}>
+          <Sub>첨부 {doc.attached.length}</Sub> {doc.attached.join(' · ')}
+        </p>
+      )}
+      {doc?.request?.notes?.length ? (
+        <p className={s.attached}>
+          <Sub>메모</Sub> {doc.request.notes.join(' · ')}
+        </p>
+      ) : null}
+      {st && (
+        <Fold id={'docs-values-' + row.key} label="바꾼 값 보기">
+          <ul className={s.values}>
+            {Object.entries(st.values)
+              .filter(([, v]) => v !== '' && v != null)
+              .map(([k, v]) => (
+                <li key={k}>
+                  <span>{k}</span> {String(v)}
+                  {st.sources?.[k] && <Sub> · {st.sources[k]}</Sub>}
+                </li>
+              ))}
+          </ul>
+          <Sub>결과 폴더: {st.outDir}</Sub>
+        </Fold>
+      )}
+    </section>
+  )
+}
+
+/** 채우지 못한 값(답 적기)·여쭤볼 것·검사 결과 */
+function Checks({ doc }: { doc: DocSite }) {
+  const st = doc.status!
+  const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(doc.request?.answers || {}) }))
+  const [saved, setSaved] = useState(false)
+  const failed = st.checks.render.filter((r) => !r.ok)
+  const left = st.checks.leftovers
+  const ask = [...st.missing, ...(st.assumed || []).filter((k) => !st.missing.includes(k))]
+  return (
+    <>
+      {(failed.length > 0 || left.length > 0) && (
+        <div className={s.blocked}>
+          <strong>전달 보류</strong>
+          {failed.map((r) => (
+            <div key={r.file}>열리지 않음: {r.file} ({r.error})</div>
+          ))}
+          {left.slice(0, 5).map((h, i) => (
+            <div key={i}>
+              이전 기관 정보 남음: {h.file} · "{h.term}" · …{h.context}…
+            </div>
+          ))}
+        </div>
+      )}
+      {st.warnings.length > 0 && (
+        <ul className={s.warnList}>
+          {st.warnings.map((w, i) => (
+            <li key={i}>{w}</li>
+          ))}
+        </ul>
+      )}
+      {(st.questions || []).length > 0 && (
+        <ul className={s.questions}>
+          {st.questions!.map((q, i) => (
+            <li key={i}>❓ {q}</li>
+          ))}
+        </ul>
+      )}
+      {ask.length > 0 && (
+        <div className={s.missing}>
+          <Sub>
+            채우지 못한 값{st.assumed?.length ? ' · 임시로 넣은 값' : ''} — 적어 두면 다음 자동 작업 때 다시 만들어요
+          </Sub>
+          <div className={s.answerGrid}>
+            {ask.map((k) => (
+              <label key={k}>
+                <span>
+                  {k}
+                  {!st.missing.includes(k) && <em> (임시: {st.values[k]})</em>}
+                </span>
+                <Input
+                  size="sm"
+                  value={answers[k] || ''}
+                  onChange={(e) => {
+                    setSaved(false)
+                    setAnswers((a) => ({ ...a, [k]: e.target.value }))
+                  }}
+                  placeholder={st.missing.includes(k) ? '값' : '맞으면 비워 두기'}
+                />
+              </label>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            onClick={async () => {
+              await saveAnswers(doc, Object.fromEntries(Object.entries(answers).filter(([, v]) => v.trim())))
+              setSaved(true)
+            }}
+          >
+            {saved ? '저장했어요' : '답 저장'}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}

@@ -7,7 +7,7 @@ import { pmpDues, type PlanCtx } from '../domain/plan.ts'
 import type { CalEvent, DateStr, EventKind } from '../types/domain.ts'
 import { appStore, type AppState } from './store.ts'
 
-export type View = 'cal' | 'today' | 'all' | 'ful' | 'notes' | 'search' | 'rules'
+export type View = 'cal' | 'today' | 'docs' | 'all' | 'ful' | 'notes' | 'search' | 'rules'
 
 export type Modal =
   | { kind: 'todoAdd'; due?: DateStr }

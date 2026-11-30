@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// 첨부 파일 글자 보기 (자동 작업이 값을 찾을 때). docx·pptx·xlsx(xlsm) 는 글자를, 그 밖의 파일은 이름만.
+//   node peek.mjs <파일> [찾을 말,찾을 말]
+// PDF·사진은 Claude 가 Read 로 직접 본다.
+import { readZip, unxml } from './lib/zip.mjs'
+
+const [, , path, needle = ''] = process.argv
+const strip = (x) => unxml(x.replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, ' / ').replace(/<[^>]+>/g, '')).trim()
+const show = (label, t) => {
+  if (!t) return
+  if (needle && !needle.split(',').some((n) => t.includes(n))) return
+  console.log(`[${label}] ${t.slice(0, 400)}`)
+}
+
+if (/\.(docx|docm)$/i.test(path)) {
+  const z = readZip(path)
+  for (const part of z.names.filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n)))
+    (z.text(part).match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach((p, i) => show(`${part.replace('word/', '')} ${i + 1}`, strip(p)))
+} else if (/\.pptx$/i.test(path)) {
+  const z = readZip(path)
+  for (const part of z.names.filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)))
+    (z.text(part).match(/<a:p>[\s\S]*?<\/a:p>/g) || []).forEach((p) => show(part.match(/slide\d+/)[0], strip(p)))
+} else if (/\.(xlsx|xlsm)$/i.test(path)) {
+  const z = readZip(path)
+  const ss = (z.text('xl/sharedStrings.xml') || '').match(/<si>[\s\S]*?<\/si>/g)?.map(strip) || []
+  const wb = z.text('xl/workbook.xml')
+  const rels = z.text('xl/_rels/workbook.xml.rels')
+  for (const [, name, rid] of wb.matchAll(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g)) {
+    const target = (rels.match(new RegExp(`Id="${rid}"[^>]*Target="([^"]+)"`)) || rels.match(new RegExp(`Target="([^"]+)"[^>]*Id="${rid}"`)))[1]
+    const xml = z.text('xl/' + target.replace(/^\/?xl\//, ''))
+    for (const row of xml.match(/<row [^>]*>[\s\S]*?<\/row>/g) || []) {
+      const cells = (row.match(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || []).map((c) => {
+        const ref = c.match(/r="([A-Z]+\d+)"/)[1]
+        const t = (c.match(/ t="(\w+)"/) || [0, ''])[1]
+        const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [0, ''])[1]
+        const val = t === 's' ? ss[+v] : t === 'inlineStr' ? strip(c) : unxml(v)
+        return val ? `${ref}=${val}` : ''
+      })
+      show(unxml(name), cells.filter(Boolean).join(' | '))
+    }
+  }
+} else console.log('글자를 꺼낼 수 없는 파일입니다 (PDF·사진은 Read 로 보세요): ' + path)

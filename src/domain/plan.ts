@@ -111,7 +111,7 @@ export function candidates(items: PlanItem[], t: DateStr): PlanItem[] {
 }
 
 /**
- * 본인 기준 마감과 따로 있는 PMP 기한 (서명문서 eTMF 업로드: 방문 후 30일, 캘린더의 마감 줄과 같은 날짜).
+ * 본인 기준 마감과 따로 있는 PMP 기한 (서명문서 eTMF 업로드: CL 발송일부터 30일, 캘린더의 마감 줄과 같은 날짜).
  * 줄의 key(할 일 id 또는 "id|하위 항목") → 날짜
  */
 export function pmpDues(data: Pick<Data, 'events' | 'todos' | 'holidays' | 'projects'>): Map<string, DateStr> {

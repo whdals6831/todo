@@ -18,8 +18,30 @@ describe('PMP 마감', () => {
       'Visit Report 작성': '2026-10-16',
       'PM 승인': '2026-10-23',
       'Sponsor 송부': '2026-10-30',
-      'eTMF 문서 보관': '2026-11-06', // 11/7(토) → 11/6(금)
+      'eTMF 문서 보관': '2026-10-30', // CL 을 아직 안 보냄 → 방문 5영업일 전(10/9 한글날 빼고 9/30)부터 30일
     })
+  })
+
+  it('eTMF 문서 보관 30일은 CL 을 보낸 날부터 (아직이면 방문 5영업일 전, CL 할 일 마감이 더 이르면 그날)', () => {
+    const ev = visit({ date: '2026-11-20' }) // 금
+    const etmf = (list: Todo[] = []) => dates(ev, list)['eTMF 문서 보관']
+    /* 안 보냄: 11/13(금) + 30일 = 12/13(일) → 12/11(금) */
+    expect(etmf()).toBe('2026-12-11')
+    /* 실제로 보낸 날부터: 11/16(월) + 30일 = 12/16(수) */
+    expect(etmf([todo('cl', '가나대병원 MV Confirmation Letter 발송', { done: true, doneAt: '2026-11-16T01:00:00.000Z', due: '2026-11-17' })])).toBe('2026-12-16')
+    /* 아직 안 보냈고 CL 마감을 더 앞(11/10)으로 잡았으면 그날부터 */
+    expect(etmf([todo('cl', '가나대병원 MV Confirmation Letter 발송', { due: '2026-11-10' })])).toBe('2026-12-10')
+    /* 묶음 하위 항목으로 체크해도 그날부터 */
+    expect(etmf([todo('prep', '가나대병원 MV Preparation', { ruleId: 'g-prep', subs: ['Confirmation Letter 발송'], checks: ['Confirmation Letter 발송'], checkAt: { 'Confirmation Letter 발송': '2026-11-12T01:00:00.000Z' } })])).toBe('2026-12-11')
+    /* 방문 뒤에 보내는 Site Selection CL 은 기준이 아니다 */
+    expect(dates(visit({ date: '2026-11-20', type: 'PSV' }), [todo('ssl', '가나대병원 PSV Site Selection Confirmation Letter 발송', { done: true, doneAt: '2026-11-27T01:00:00.000Z' })])['eTMF 문서 보관']).toBe('2026-12-11')
+    /* 마감 줄 이름에 기준을 적는다 */
+    expect(pmpFor(ev, data(ev)).find((x) => x.item === 'eTMF 문서 보관')!.label).toContain('CL 발송일부터 30일')
+  })
+
+  it('Tarlatamab 도 CL 발송일부터, 엔플론시아는 종이 TMF 라 eTMF 기한이 없다', () => {
+    expect(dates(visit({ date: '2026-11-20', project: 'Amgen - Tarlatamab' }))['eTMF 문서 보관 (넘기면 SDM에 지연 사유 통보)']).toBe('2026-12-11')
+    expect(Object.keys(dates(visit({ project: 'MSD - 엔플론시아', type: 'SIV' }))).some((k) => k.includes('eTMF'))).toBe(false)
   })
 
   it('엔플론시아 CL 은 SIV 하루 전, MV·COV 는 방문일까지', () => {
@@ -46,7 +68,7 @@ describe('PMP 마감', () => {
       ['Follow-up Letter', '2026-10-14', true],
       ['Visit Report 작성', '', false],
     ])
-    expect(pmpOn('2026-11-06', data(ev, list))[0]).toMatchObject({ item: 'eTMF 문서 보관', doneDay: '', linked: true })
+    expect(pmpOn('2026-10-30', data(ev, list)).find((x) => x.item === 'eTMF 문서 보관')).toMatchObject({ doneDay: '', linked: true })
   })
 
   it('Sponsor 송부는 PM 업무라 마감일이 지나면 저절로 끝낸 것으로 (그 전에는 아직)', () => {

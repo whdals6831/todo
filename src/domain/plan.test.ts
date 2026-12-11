@@ -97,10 +97,10 @@ describe('오늘 할 일을 직접 고른다', () => {
 })
 
 describe('PMP 기한', () => {
-  it('서명문서 eTMF 업로드: 본인 기준 마감과 따로 방문 후 30일', () => {
+  it('서명문서 eTMF 업로드: 본인 기준 마감과 따로 CL 발송일부터 30일 (안 보냈으면 방문 5영업일 전 10/13부터)', () => {
     const mv: CalEvent = { id: 'mv', kind: 'visit', date: '2026-10-20', type: 'MV', project: 'AZ - Imjudo', site: '가나대병원' }
     const todos = map([{ id: 'e', title: '가나대병원 MV 서명문서 eTMF 업로드', due: '2026-11-03', eventId: 'mv', ruleId: 'r-etmf-i' }])
-    expect(pmpDues({ events: new Map([[mv.id, mv]]), todos, holidays: {}, projects: [] }).get('e')).toBe('2026-11-19')
+    expect(pmpDues({ events: new Map([[mv.id, mv]]), todos, holidays: {}, projects: [] }).get('e')).toBe('2026-11-12')
   })
 })
 

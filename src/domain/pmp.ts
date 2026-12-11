@@ -21,10 +21,18 @@ interface PmpItem {
   auto?: boolean
   /** 마감 줄 이름 뒤에 붙는 짧은 안내 (항목 이름은 체크 기록에 쓰이므로 그대로 둔다) */
   tip?: string
+  /** 방문일이 아니라 그 외근의 CL 을 보낸 날부터 센다 (clBase) */
+  fromCl?: boolean
 }
 
 const CL = /Confirmation Letter/i
 const ETMF = /eTMF/i
+/** 방문 전에 보내는 CL (PSV 뒤에 보내는 Site Selection CL 은 아니다) */
+const VISIT_CL = /^(?!.*Site Selection).*Confirmation Letter/i
+/** CL 을 아직 안 보냈을 때: 보통 방문 5영업일 전에 보낸다 (사용자 기준) */
+export const CL_LEAD_WD = 5
+/** eTMF 문서 보관 30일은 CL 을 보낸 날부터 (CL 이 그 방문의 첫 문서) */
+const ETMF_TIP = 'CL 발송일부터 30일'
 
 /** 방문·보고서 공통 */
 const REPORTS: PmpItem[] = [
@@ -37,14 +45,14 @@ const AZ: PmpItem[] = [
   { item: 'Confirmation Letter', dir: 'before', n: 1, unit: 'WD', todo: CL },
   ...REPORTS,
   { item: 'Sponsor 송부', dir: 'after', n: 15, unit: 'WD', auto: true },
-  { item: 'eTMF 문서 보관', dir: 'after', n: 30, unit: 'CD', todo: ETMF },
+  { item: 'eTMF 문서 보관', dir: 'after', n: 30, unit: 'CD', todo: ETMF, fromCl: true, tip: ETMF_TIP },
 ]
 
 /** 과제별 PMP 기한 (공통 비교표: 방문·보고서·문서) */
 export const PMP_DEADLINES: Record<string, PmpItem[]> = {
   'AZ - Imjudo': AZ,
-  /* Breztri PMP 9.4.2: 30일은 Document date(마지막 서명일)부터 센다. 여기서는 방문일부터 세므로 방문 전에 서명받은 문서는 더 이르다 */
-  'AZ - Breztri': AZ.map((x) => (x.item === 'eTMF 문서 보관' ? { ...x, tip: '서명일부터 30일 · 방문 전 서명 문서는 더 빨리' } : x)),
+  /* Breztri PMP 9.4.2: 30일은 Document date(서명일)부터 센다. 그 방문의 첫 문서인 CL 을 보낸 날부터 세어 가장 이른 문서에 맞춘다 */
+  'AZ - Breztri': AZ,
   'MSD - 엔플론시아': [
     { item: 'Confirmation Letter', types: ['SIV'], dir: 'before', n: 1, unit: 'CD', todo: CL },
     { item: 'Confirmation Letter', types: ['MV', 'COV'], dir: 'before', n: 0, unit: 'CD', todo: CL },
@@ -56,7 +64,7 @@ export const PMP_DEADLINES: Record<string, PmpItem[]> = {
     { item: 'Confirmation Letter', dir: 'before', n: 1, unit: 'CD', todo: CL },
     ...REPORTS,
     { item: 'Amgen 승인 (첫 기관만)', dir: 'after', n: 15, unit: 'WD' },
-    { item: 'eTMF 문서 보관 (넘기면 SDM에 지연 사유 통보)', dir: 'after', n: 30, unit: 'CD', todo: ETMF },
+    { item: 'eTMF 문서 보관 (넘기면 SDM에 지연 사유 통보)', dir: 'after', n: 30, unit: 'CD', todo: ETMF, fromCl: true, tip: ETMF_TIP },
     { item: 'Visit Report eTMF 업로드·2-step 승인 (PM 승인 후 5일)', dir: 'after', n: 5, unit: 'CD', from: 'PM 승인' },
   ],
 }
@@ -114,6 +122,17 @@ const chipItem = (item: string) =>
     .replace('eTMF 문서 보관', 'eTMF 보관')
     .replace('업로드·2-step 승인', '승인')
 
+/**
+ * CL 을 보낸 날: 보냈으면(할 일·하위 항목 체크) 가장 이른 보낸 날, 아직이면 방문 5영업일 전
+ * (CL 할 일 마감을 그보다 앞으로 잡았으면 그 날짜)
+ */
+function clBase(ev: CalEvent, mine: { title: string; done: boolean; day: DateStr; due: DateStr }[], hol: Holidays): DateStr {
+  const cls = mine.filter((t) => VISIT_CL.test(t.title))
+  const sent = cls.filter((t) => t.done && t.day).map((t) => t.day).sort()[0]
+  if (sent) return sent
+  return [addWorkdays(ev.date, -CL_LEAD_WD, hol), ...cls.map((t) => t.due).filter(Boolean)].sort()[0]
+}
+
 /** 외근 하나의 PMP 마감들 */
 export function pmpFor(ev: CalEvent, { todos, holidays }: Pick<Data, 'todos' | 'holidays'>): PmpDue[] {
   if (kindOf(ev) !== 'visit' || !ev.type || ev.type === '기타') return []
@@ -124,14 +143,14 @@ export function pmpFor(ev: CalEvent, { todos, holidays }: Pick<Data, 'todos' | '
     .filter((t) => t.eventId === ev.id)
     .flatMap((t) =>
       isGroupRule(t.ruleId)
-        ? (t.subs || []).map((x) => ({ id: t.id, sub: x as string | undefined, title: x, done: !!t.done || !!t.checks?.includes(x), day: day(t.checkAt?.[x]) || localDay(t.doneAt) }))
-        : [{ id: t.id, sub: undefined, title: t.title, done: !!t.done, day: localDay(t.doneAt) }],
+        ? (t.subs || []).map((x) => ({ id: t.id, sub: x as string | undefined, title: x, done: !!t.done || !!t.checks?.includes(x), day: day(t.checkAt?.[x]) || localDay(t.doneAt), due: t.subDue?.[x] || t.due || '' }))
+        : [{ id: t.id, sub: undefined, title: t.title, done: !!t.done, day: localDay(t.doneAt), due: t.due || '' }],
     )
   const out: PmpDue[] = []
   items.forEach((x, i) => {
     const linked = x.todo ? mine.filter((t) => x.todo!.test(t.title)) : []
     const prev = x.from ? out.find((o) => o.item === x.from) : undefined
-    const base = prev ? prev.doneDay || prev.date : ev.date
+    const base = prev ? prev.doneDay || prev.date : x.fromCl ? clBase(ev, mine, holidays) : ev.date
     const date = countFrom(base, x, holidays)
     /* 이어진 할 일이 있으면 그 할 일로, 없으면 직접 체크한 기록으로. PM 업무(Sponsor 송부)는 마감일이 지나면 그날 끝낸 것으로 */
     const tag = PMP_MARK + x.item

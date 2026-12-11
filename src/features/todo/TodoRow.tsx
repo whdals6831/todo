@@ -64,7 +64,7 @@ export function TodoRow({ todo: t, drag, extra, highlight }: Props) {
   const dues: Record<string, string> = { ...Object.fromEntries(Object.entries(parts).map(([k, x]) => [k, x.due])), ...(t.done ? {} : t.subDue) }
   const today = todayStr()
   const subs = (t.subs || []).map((x) => ({
-    /* eTMF 업로드 하위 항목이면 PMP 기한(방문 후 30일)을 옆에 */
+    /* eTMF 업로드 하위 항목이면 PMP 기한(CL 발송일부터 30일)을 옆에 */
     w: !t.done && !checks.includes(x) && pmpMap.get(t.id + '|' + x) ? 'PMP 기한 ' + md(pmpMap.get(t.id + '|' + x)!) + ' · ' + dLabel(pmpMap.get(t.id + '|' + x)!).t : undefined,
     t: x, due: dues[x], ruleDue: parts[x]?.due || '', late: !!dues[x] && dues[x] < today && !checks.includes(x), soon: dues[x] === today && !checks.includes(x), docs: group ? docListsFor(x, t, notes, events) : [],
     steps: stepsFor(x, parts[x]?.steps, t),

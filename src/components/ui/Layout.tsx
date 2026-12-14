@@ -71,13 +71,18 @@ export const Label = ({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) =
 export const Help = ({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) => <p className={cx(s.help, className)} {...rest} />
 
 /** "삭제할까요? [삭제] [취소]" */
-export function ConfirmLine({ message, confirmLabel = '삭제', onConfirm, onCancel }: { message: ReactNode; confirmLabel?: string; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmLine({ message, confirmLabel = '삭제', onConfirm, onCancel, altLabel, onAlt }: { message: ReactNode; confirmLabel?: string; onConfirm: () => void; onCancel: () => void; altLabel?: string; onAlt?: () => void }) {
   return (
     <span className={s.confirm}>
       {message}
       <Button size="sm" variant="solid" onClick={(e) => { e.stopPropagation(); onConfirm() }}>
         {confirmLabel}
       </Button>
+      {onAlt && (
+        <Button size="sm" onClick={(e) => { e.stopPropagation(); onAlt() }}>
+          {altLabel}
+        </Button>
+      )}
       <Button size="sm" onClick={(e) => { e.stopPropagation(); onCancel() }}>
         취소
       </Button>

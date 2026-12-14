@@ -80,16 +80,19 @@ const PIN = '#deadline'
 const TODAY = '#today'
 /** 직접 고친 하위 항목 단계(subSteps)도 같은 방식으로: 값은 단계 목록의 JSON */
 const STEPS = '#steps:'
-const packed = (k: string) => k.startsWith(SUB_DUE) || k === PIN || k === TODAY || k.startsWith(TODAY + ':') || k.startsWith(STEPS)
+/** 그날 목록에서만 지운 날(off)도 같은 방식으로: 값은 날짜를 쉼표로 이은 것 */
+const OFF = '#off'
+const packed = (k: string) => k.startsWith(SUB_DUE) || k === PIN || k === TODAY || k === OFF || k.startsWith(TODAY + ':') || k.startsWith(STEPS)
 export const todoToRow = (t: Todo) => {
-  const { subDue, deadline, today, subToday, subSteps, ...rest } = t
+  const { subDue, deadline, today, subToday, subSteps, off, ...rest } = t
   const extra: Record<string, string> = Object.fromEntries(Object.entries(subDue || {}).map(([k, v]) => [SUB_DUE + k, v]))
   if (deadline) extra[PIN] = '1'
   if (today) extra[TODAY] = today
+  if (off?.length) extra[OFF] = off.join(',')
   for (const [k, v] of Object.entries(subToday || {})) if (v) extra[TODAY + ':' + k] = v
   /* 뺀 것(deadline: false, today: "" 등)도 check_at 을 보내야 DB 의 표시가 지워진다 */
   for (const [k, v] of Object.entries(subSteps || {})) extra[STEPS + k] = JSON.stringify(v)
-  const touched = [deadline, today, subToday, subSteps].some((x) => x !== undefined)
+  const touched = [deadline, today, subToday, subSteps, off].some((x) => x !== undefined)
   if (!Object.keys(extra).length && !touched) return toRow(rest, TODO_COLS)
   return toRow({ ...rest, checkAt: { ...rest.checkAt, ...extra } }, TODO_COLS)
 }
@@ -106,6 +109,7 @@ export const rowToTodo = (r: Row): Todo => {
   if (sd.length) n.subDue = Object.fromEntries(sd)
   if (PIN in at) n.deadline = true
   if (at[TODAY]) n.today = at[TODAY]
+  if (at[OFF]) n.off = at[OFF].split(',').filter(Boolean)
   const st = under(TODAY + ':')
   if (st.length) n.subToday = Object.fromEntries(st)
   const ss = under(STEPS).flatMap(([k, v]) => {

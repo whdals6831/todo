@@ -45,6 +45,13 @@ describe('행 변환', () => {
     expect(todoToRow({ ...t, today: '', subToday: {} }).check_at).toEqual({})
   })
 
+  it('할 일: 그날만 지운 날도 check_at 에 두고 다시 읽는다', () => {
+    const t: Todo = { id: 'x', title: 't', due: '2026-12-10', start: '', done: false, off: ['2026-12-14', '2026-12-15'] }
+    const row = todoToRow(t)
+    expect(row.check_at).toEqual({ '#off': '2026-12-14,2026-12-15' })
+    expect(rowToTodo(JSON.parse(JSON.stringify(row)))).toMatchObject({ checkAt: {}, off: ['2026-12-14', '2026-12-15'] })
+  })
+
   it('일정: 배열·빈 종료일 왕복', () => {
     const e: CalEvent = { id: 'ev1', kind: 'visit', date: '2026-10-21', endDate: '', time: '14:00', type: 'MV', skip: ['r-cl'], genKey: 'v3|…' }
     const back = rowToEvent(JSON.parse(JSON.stringify(eventToRow(e))))

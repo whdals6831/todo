@@ -162,6 +162,13 @@ export async function dismissTodo(id: string) {
   await deleteTodo(id)
 }
 
+/** 그날 목록에서만 지우기: 할 일은 남고 다음 날에는 다시 보인다 (지난 날짜 기록은 정리) */
+export async function dismissTodoOn(id: string, d: DateStr) {
+  const t = S().todos.get(id)
+  if (!t || t.off?.includes(d)) return
+  await putTodo({ ...t, off: [...(t.off || []).filter((x) => x >= (t.due || '')), d].sort() })
+}
+
 const unlinkFul = (f: Ful): Ful => {
   const n = { ...f }
   delete n.todoId

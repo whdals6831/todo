@@ -114,3 +114,15 @@ describe('그날 일정 순서', () => {
     expect(eventsOn('2026-11-17', events).map((e) => e.id)).toEqual(['leave', 'early', 'pickup', 'visit', 'late', 'same'])
   })
 })
+
+describe('그날만 지운 지난 일', () => {
+  it('그날 목록과 후보에서만 빠지고 다음 날에는 다시 보인다', () => {
+    const todos = map([{ id: 'ae', title: 'AE 회신 확인', due: '2026-10-26', done: false, off: ['2026-10-28'] }])
+    const b = todayBuckets('2026-10-28', { todos, events: new Map() })
+    expect([...b.late, ...b.open, ...b.cands].map((x) => x.key)).toEqual([])
+    expect(todaySet('2026-10-28', todos).late).toEqual([])
+    expect(todayBuckets('2026-10-29', { todos, events: new Map() }).late.map((x) => x.key)).toEqual(['ae'])
+    /* 마감일에 뺐으면 그 지난 날 목록에도 없다 */
+    expect(daySet('2026-10-26', map([{ id: 'x', title: 'x', due: '2026-10-26', done: false, off: ['2026-10-26'] }])).open).toEqual([])
+  })
+})

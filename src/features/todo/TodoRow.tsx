@@ -11,9 +11,9 @@ import { ConfirmLine } from '@/components/ui/Layout.tsx'
 import { RoundCheckbox } from '@/components/ui/RoundCheckbox.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { cx } from '@/lib/cx.ts'
-import { addSub, dismissTodo, moveSub, removeSub, rollOver, toSomeday, toggleCheck, toggleDone, toggleStep } from '@/store/actions.ts'
+import { addSub, dismissTodo, dismissTodoOn, moveSub, removeSub, rollOver, toSomeday, toggleCheck, toggleDone, toggleStep } from '@/store/actions.ts'
 import { openModal, openPopover, useApp, usePmpDues } from '@/store/ui.ts'
-import type { Todo } from '@/types/domain.ts'
+import type { DateStr, Todo } from '@/types/domain.ts'
 import { startDrag, wasJustDropped } from '../drag/drag.ts'
 import s from './TodoRow.module.css'
 
@@ -387,7 +387,7 @@ function SubAdd({ id, after, onAdded, onClose }: { id: string; after?: string; o
 }
 
 /** 지연된 할 일의 처리 버튼: 처음이면 미루기, 두 번째면 다시 잡기·Someday·삭제 */
-export function RollActions({ todo: t }: { todo: Todo }) {
+export function RollActions({ todo: t, day }: { todo: Todo; day: DateStr }) {
   const [confirming, setConfirming] = useState(false)
   const stop = (fn: () => void) => (e: { stopPropagation: () => void }) => {
     e.stopPropagation()
@@ -405,7 +405,14 @@ export function RollActions({ todo: t }: { todo: Todo }) {
   return (
     <div className={s.acts}>
       {confirming ? (
-        <ConfirmLine message="삭제할까요?" onConfirm={() => dismissTodo(t.id)} onCancel={() => setConfirming(false)} />
+        <ConfirmLine
+          message="끝낼 때까지 매일 보이는 일이에요. 전체 삭제할까요?"
+          confirmLabel="예 · 전체"
+          onConfirm={() => dismissTodo(t.id)}
+          altLabel={'아니오 · ' + md(day) + '만'}
+          onAlt={() => dismissTodoOn(t.id, day)}
+          onCancel={() => setConfirming(false)}
+        />
       ) : (
         <>
           <Button size="sm" variant="solid" onClick={stop(() => openEdit(t))}>

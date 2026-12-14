@@ -8,7 +8,7 @@ import { ConfirmLine } from '@/components/ui/Layout.tsx'
 import { Modal, ModalFoot } from '@/components/ui/Modal.tsx'
 import { bundleParts } from '@/domain/rules.ts'
 import { stepsFor } from '@/domain/specials.ts'
-import { addTodo, dismissTodo, editSub, manualId, putTodo, removeSub, syncChildren, withSubs } from '@/store/actions.ts'
+import { addTodo, dismissTodo, dismissTodoOn, editSub, manualId, putTodo, removeSub, syncChildren, withSubs } from '@/store/actions.ts'
 import { getState } from '@/store/store.ts'
 import { closeModal, openModal, ui, useApp } from '@/store/ui.ts'
 import type { DateStr, Todo } from '@/types/domain.ts'
@@ -292,6 +292,9 @@ export function TodoEditModal({ todo: t }: { todo: Todo }) {
   const subs = useSubs(t.subs)
   const [done, setDone] = useState(!!t.done)
   const [confirming, setConfirming] = useState(false)
+  /* 마감이 지난 열린 일은 끝낼 때까지 매일 오늘 목록에 뜬다 → 전체 삭제인지 오늘만 빼는지 묻는다 */
+  const day = todayStr()
+  const daily = !t.done && !!t.due && t.due < day
 
   const onTitle = (v: string) => {
     setTitle(v)
@@ -362,11 +365,21 @@ export function TodoEditModal({ todo: t }: { todo: Todo }) {
       <ModalFoot>
         {confirming ? (
           <ConfirmLine
-            message="이 할 일을 삭제할까요?"
+            message={daily ? '끝낼 때까지 매일 보이는 일이에요. 전체 삭제할까요?' : '이 할 일을 삭제할까요?'}
+            confirmLabel={daily ? '예 · 전체' : '삭제'}
             onConfirm={async () => {
               closeModal()
               await dismissTodo(t.id)
             }}
+            altLabel={'아니오 · ' + md(day) + '만'}
+            onAlt={
+              daily
+                ? async () => {
+                    closeModal()
+                    await dismissTodoOn(t.id, day)
+                  }
+                : undefined
+            }
             onCancel={() => setConfirming(false)}
           />
         ) : (

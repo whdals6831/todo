@@ -98,8 +98,10 @@ export const isEtmfUpload = (t: Pick<Todo, 'title'>) => /eTMF\s*업로드/i.test
 
 /** 고르지 않아도 오늘 화면에 보이는 일: 마감이 오늘이거나 지남 */
 export const isAuto = (x: PlanItem, t: DateStr) => !!x.due && x.due <= t
+/** 그날 목록에서만 지운 일 (다음 날에는 다시 보인다) */
+export const isOff = (x: Pick<PlanItem, 'todo'>, t: DateStr) => !!x.todo.off?.includes(t)
 /** 오늘 화면에 보이는 일 */
-export const inToday = (x: PlanItem, t: DateStr) => isAuto(x, t) || x.today === t
+export const inToday = (x: PlanItem, t: DateStr) => !isOff(x, t) && (isAuto(x, t) || x.today === t)
 
 /** 마감 임박순 (미정은 맨 뒤). 같은 마감이면 남에게 보내는 일이 위 */
 export const byDueSend = (a: PlanItem, b: PlanItem) =>
@@ -107,7 +109,7 @@ export const byDueSend = (a: PlanItem, b: PlanItem) =>
 
 /** 후보 목록: 착수일이 오늘 이전이거나 없는 열린 일 중 오늘 화면에 없는 것 (Someday 제외) */
 export function candidates(items: PlanItem[], t: DateStr): PlanItem[] {
-  return items.filter((x) => !inToday(x, t) && !x.todo.someday && (!x.start || x.start <= t)).sort(byDueSend)
+  return items.filter((x) => !inToday(x, t) && !isOff(x, t) && !x.todo.someday && (!x.start || x.start <= t)).sort(byDueSend)
 }
 
 /**

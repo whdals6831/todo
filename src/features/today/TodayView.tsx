@@ -71,7 +71,7 @@ function Items({ id, items, t, reorder }: { id: string; items: PlanItem[]; t: Da
   /* 지난 일은 미루기, 고른 일은 오늘에서 빼기 */
   const extra = (x: Todo) => {
     const it = by.get(x.id)
-    if (x.due && x.due < t) return <RollActions todo={x} />
+    if (x.due && x.due < t) return <RollActions todo={x} day={t} />
     return it && !isAuto(it, t) ? <UnpickButton item={it} today={t} /> : undefined
   }
   const todos = sortTodos(items.map((x) => x.todo))

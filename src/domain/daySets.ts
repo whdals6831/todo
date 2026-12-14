@@ -38,7 +38,7 @@ export function daySet(d: DateStr, todos: Data['todos'], ctx?: PlanCtx) {
   const picked = new Set(fut ? planItems(todos, ctx, true).filter((x) => x.due === d || x.today === d || x.todo.today === d).map((x) => x.todo.id) : [])
   const items = uniq(
     [...todos.values()].filter(
-      (x) => !x.someday && ((!x.done && x.due === d) || (x.done && doneDay(x) === d) || (!x.done && picked.has(x.id))),
+      (x) => !x.someday && ((!x.done && x.due === d && !x.off?.includes(d)) || (x.done && doneDay(x) === d) || (!x.done && picked.has(x.id))),
     ),
   )
   return { items, done: items.filter((x) => x.done), open: items.filter((x) => !x.done) }
@@ -84,7 +84,7 @@ export function dayComplete(d: DateStr, todos: Data['todos'], ctx?: PlanCtx) {
   }
   if (d > t || d < BUNNY_SINCE) return false
   /* 그날 마감인 일을 모두 그날까지 끝냈다 */
-  const set = [...todos.values()].filter((x) => !x.someday && (x.due === d || (x.done && doneDay(x) === d)))
+  const set = [...todos.values()].filter((x) => !x.someday && ((x.due === d && !x.off?.includes(d)) || (x.done && doneDay(x) === d)))
   return set.length > 0 && set.every((x) => x.done && doneDay(x) <= d)
 }
 

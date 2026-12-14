@@ -119,6 +119,11 @@ export const APPROVAL_RE = /결재\s*상신/
  * 회신·답장·답변을 쓰는 일은 문의를 받은 쪽이라 붙이지 않는다. 문의 일이 아니면 null
  */
 export function inquirySubs(title: string): string[] | null {
+  /* PSV 일정 문의: 기관에 문의 → 기관 회신 확인 → PM 공유 (제목에 "○○ PM" 이 있으면 그 이름으로) */
+  if (/PSV/i.test(title) && /일정/.test(title) && /문의|확정|조율/.test(title) && !/답장|답변/.test(title)) {
+    const pm = title.match(/([가-힣A-Za-z]+)\s*PM/)
+    return ['PSV 일정 문의', '기관 회신 확인', (pm ? pm[1] + ' ' : '') + 'PM 공유']
+  }
   if (!/문의/.test(title) || /회신|답장|답변/.test(title)) return null
   const m = title.match(/([^\s·,/()[\]]+)\s*문의/)
   return [(m ? m[1] + ' ' : '') + '문의', '회신 확인']

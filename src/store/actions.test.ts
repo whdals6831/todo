@@ -1063,6 +1063,10 @@ describe('하위 항목 편집 창 · 결재 상신 단계', () => {
     expect(inquirySubs('문의 메일')).toEqual(['문의', '회신 확인'])
     expect(inquirySubs('[답장] 이뮤도 의정부성모 CRC 문의 회신')).toBeNull()
     expect(inquirySubs('바인더 정리')).toBeNull()
+    /* PSV 일정: 문의 → 기관 회신 확인 → PM 공유 */
+    expect(inquirySubs('브레즈트리 가나대병원 1st contact mail·PSV 일정 문의')).toEqual(['PSV 일정 문의', '기관 회신 확인', 'PM 공유'])
+    expect(inquirySubs('브레즈트리 가나대병원(PI 홍길동) PSV 일정 확정 → 홍길순 PM 공유')).toEqual(['PSV 일정 문의', '기관 회신 확인', '홍길순 PM 공유'])
+    expect(inquirySubs('가나대병원 PSV 일정 조율')).toEqual(['PSV 일정 문의', '기관 회신 확인', 'PM 공유'])
 
     const id = await addTodo({ title: '브레즈트리 명지병원 개시모임 일정 문의', done: false })
     expect(getState().todos.get(id)!.subs).toEqual(['일정 문의', '회신 확인'])

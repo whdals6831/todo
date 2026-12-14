@@ -728,6 +728,16 @@ export async function undoCheck() {
   return false
 }
 
+/**
+ * 방금 하위 항목을 체크한 할 일. 체크하면 그 줄이 다른 묶음(지연 → 할 일)으로 옮겨 화면이 밀리고
+ * 큰 완료 동그라미가 마우스 밑으로 온다 → 바로 이어진 클릭(더블클릭 등)으로 전체가 완료되지 않게 잠깐 막는다
+ */
+let lastCheck = { id: '', at: 0 }
+const MISCLICK_MS = 1500
+/** 완료 동그라미 클릭을 무시할까: 이 할 일의 하위 항목을 방금 체크했고 아직 남은 하위 항목이 있다 */
+export const justChecked = (t: Todo) =>
+  !t.done && (t.subs || []).some((x) => !t.checks?.includes(x)) && lastCheck.id === t.id && Date.now() - lastCheck.at < MISCLICK_MS
+
 export async function toggleDone(t: Todo) {
   remember(t)
   await putTodo(t.done ? reopen(t) : { ...t, done: true, doneAt: doneStamp(t) })
@@ -757,6 +767,7 @@ export async function toggleCheck(id: string, name: string) {
   const t = S().todos.get(id)
   if (!t) return
   remember(t)
+  lastCheck = { id, at: Date.now() }
   const n = setCheck(t, name, !(t.checks || []).includes(name))
   await putTodo((t.subs || []).includes(name) ? settleDone(n) : n)
 }
@@ -766,6 +777,7 @@ export async function toggleStep(id: string, sub: string, step: string, steps: s
   const t = S().todos.get(id)
   if (!t) return
   remember(t)
+  lastCheck = { id, at: Date.now() }
   const key = (x: string) => sub + DOC_SEP + x
   const n = setCheck(t, key(step), !(t.checks || []).includes(key(step)))
   await putTodo(settleDone(setCheck(n, sub, steps.every((x) => n.checks?.includes(key(x))))))

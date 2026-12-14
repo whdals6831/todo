@@ -11,7 +11,7 @@ import { ConfirmLine } from '@/components/ui/Layout.tsx'
 import { RoundCheckbox } from '@/components/ui/RoundCheckbox.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { cx } from '@/lib/cx.ts'
-import { addSub, dismissTodo, dismissTodoOn, moveSub, removeSub, rollOver, toSomeday, toggleCheck, toggleDone, toggleStep } from '@/store/actions.ts'
+import { addSub, dismissTodo, dismissTodoOn, justChecked, moveSub, removeSub, rollOver, toSomeday, toggleCheck, toggleDone, toggleStep } from '@/store/actions.ts'
 import { openModal, openPopover, useApp, usePmpDues } from '@/store/ui.ts'
 import type { DateStr, Todo } from '@/types/domain.ts'
 import { startDrag, wasJustDropped } from '../drag/drag.ts'
@@ -231,7 +231,7 @@ export function TodoRow({ todo: t, drag, extra, highlight }: Props) {
 
   return (
     <div className={cx(s.row, t.done && s.done, urgent && s.urgent, soon && s.soon)} data-todo-id={t.id}>
-      <RoundCheckbox checked={!!t.done} onToggle={() => toggleDone(t)} label="완료 표시" tone={urgent ? 'late' : soon ? 'danger' : 'default'} />
+      <RoundCheckbox checked={!!t.done} onToggle={() => void (justChecked(t) || toggleDone(t))} label="완료 표시" tone={urgent ? 'late' : soon ? 'danger' : 'default'} />
       {/* 제목 글자를 눌러야 편집. 나머지(과제 꼬리표 등)를 누르면 이 줄이 골라져 Shift+Enter 로 하위 항목을 단다 */}
       <div
         className={s.body}

@@ -7,7 +7,7 @@ import { isFarSite } from '../domain/project.ts'
 import { bundleParts, genKey, partDues, planTodos } from '../domain/rules.ts'
 import type { CalEvent, Rule, Todo } from '../types/domain.ts'
 import {
-  addFul, addSub, addTodo, deleteEventCascade, dismissTodo, editSub, loadAll, moveTodo, pinDeadline, removeSub, putEvent, putTodo, renameSub, replaceAll, saveRules, setRepository, syncEvent, toggleCheck, toggleDone, togglePmp, toggleStep, unpinDeadline, withSubs,
+  addFul, addSub, addTodo, deleteEventCascade, dismissTodo, editSub, justChecked, loadAll, moveTodo, pinDeadline, removeSub, putEvent, putTodo, renameSub, replaceAll, saveRules, setRepository, syncEvent, toggleCheck, toggleDone, togglePmp, toggleStep, unpinDeadline, withSubs,
 } from './actions.ts'
 import { createLocalRepository, createMemoryRepository } from './localRepository.ts'
 import { getState } from './store.ts'
@@ -1228,5 +1228,19 @@ describe('엔플론시아 다가오는 SIV Preparation 에 Contract·Site Specif
     })
     expect(getState().todos.get('a_star_g-prep')).toMatchObject({ subs: ['Contract', 'Site Specific ICF', 'Confirmation Letter 발송'], subDue: { Contract: '2026-11-26', 'Site Specific ICF': '2026-11-26' } })
     expect(getState().todos.get('a_song_g-prep')!.subs).toEqual(['Confirmation Letter 발송'])
+  })
+})
+
+describe('하위 항목을 체크한 직후 완료 동그라미', () => {
+  it('줄이 옮겨져 마우스 밑에 온 완료 동그라미를 바로 누르면 무시한다 (남은 하위 항목이 있을 때만, 잠깐 뒤에는 된다)', async () => {
+    const id = await addTodo({ title: '가 SIV 방문 후 정리', due: '2026-10-19', subs: ['A', 'B', 'C'], done: false })
+    await toggleCheck(id, 'A')
+    expect(justChecked(getState().todos.get(id)!)).toBe(true)
+    vi.setSystemTime(Date.now() + 2000)
+    expect(justChecked(getState().todos.get(id)!)).toBe(false)
+    await toggleCheck(id, 'B')
+    await toggleCheck(id, 'C')
+    expect(getState().todos.get(id)!.done).toBe(true)
+    expect(justChecked(getState().todos.get(id)!)).toBe(false)
   })
 })

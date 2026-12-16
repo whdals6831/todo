@@ -13,7 +13,8 @@ import {
 import { ETMF_RE, SIGN_RE } from '../domain/signDocs.ts'
 import { pmpAll, titleDeadline, type PmpDue } from '../domain/pmp.ts'
 import { slotByTime } from '../domain/priority.ts'
-import type { CalEvent, Config, DateStr, Ful, NoteItem, NoteSection, Notes, Rule, Todo } from '../types/domain.ts'
+import type { Attachment, CalEvent, Config, DateStr, Ful, NoteItem, NoteSection, Notes, Rule, Todo } from '../types/domain.ts'
+import { removeFiles, uploadFile } from './files.ts'
 import { createMemoryRepository } from './localRepository.ts'
 import { newId, type DocTable, type RemoteChange, type Repository, type Snapshot } from './repository.ts'
 import {
@@ -139,6 +140,7 @@ export async function putFul(f: Omit<Ful, 'id'> & { id?: string }) {
 }
 
 export async function deleteFul(id: string) {
+  void removeFiles(S().fuls.get(id)?.files)
   removeFul(id)
   await write(repo.deleteFul(id))
 }
@@ -1012,13 +1014,40 @@ export async function saveNotes(notes: Notes) {
 /* ---------- FUL 메모 ---------- */
 
 export async function addFul(f: Omit<Ful, 'id'>) {
-  await putFul(f)
+  const id = await putFul(f)
   await applyFulsAll()
+  return id
 }
 
 export async function updateFul(f: Ful, patch: Partial<Ful>) {
   await putFul({ ...f, ...patch })
   await applyFulsAll()
+}
+
+/** FUL 메모에 파일을 붙인다. 올리는 동안 바뀐 메모 위에 붙이도록 올린 뒤 최신 메모를 다시 읽는다. 못 올린 파일의 이유를 돌려준다 */
+export async function attachToFul(id: string, list: File[]) {
+  const done: Attachment[] = []
+  const errors: string[] = []
+  for (const f of list) {
+    try {
+      done.push(await uploadFile(f, 'ful'))
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const cur = S().fuls.get(id)
+  if (!cur) void removeFiles(done)
+  else if (done.length) await putFul({ ...cur, files: [...(cur.files || []), ...done] })
+  return errors
+}
+
+/** FUL 메모에서 파일 하나를 뗀다 (저장 공간에서도 지운다) */
+export async function detachFromFul(id: string, path: string) {
+  const cur = S().fuls.get(id)
+  const gone = cur?.files?.find((a) => a.path === path)
+  if (!cur || !gone) return
+  await putFul({ ...cur, files: cur.files!.filter((a) => a !== gone) })
+  void removeFiles([gone])
 }
 
 /* ---------- 불러오기 ---------- */

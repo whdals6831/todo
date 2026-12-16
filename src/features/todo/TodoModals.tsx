@@ -12,6 +12,7 @@ import { addTodo, dismissTodo, dismissTodoOn, editSub, manualId, putTodo, remove
 import { getState } from '@/store/store.ts'
 import { closeModal, openModal, ui, useApp } from '@/store/ui.ts'
 import type { DateStr, Todo } from '@/types/domain.ts'
+import { FulFiles } from '@/features/ful/FulView.tsx'
 import { KeywordHints } from './QuickAdd.tsx'
 import { useHintInput } from './useHintInput.ts'
 import s from './TodoModals.module.css'
@@ -361,6 +362,7 @@ export function TodoEditModal({ todo: t }: { todo: Todo }) {
         {t.basis && <div className={s.basis}>마감 근거: {t.basis}</div>}
         {t.startBasis && <div className={s.basis}>착수 근거: {t.startBasis}</div>}
         {t.ruleId?.endsWith('-manual') && <div className={s.basis}>직접 수정한 항목이라 규칙이 바뀌어도 그대로 둡니다.</div>}
+        <FulFiles todoId={t.id} />
       </div>
       <ModalFoot>
         {confirming ? (

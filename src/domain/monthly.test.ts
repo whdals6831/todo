@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_HOLIDAYS as holidays, IMJ } from './constants.ts'
+import { BRZ, DEFAULT_HOLIDAYS as holidays, IMJ } from './constants.ts'
 import type { CalEvent } from '../types/domain.ts'
-import { MONTHLY, isVisitSub, visitBase, lastMonday, lastMondayEarly, monthlyPlan, monthlyTitle, nextMonth, visitSkip, visitSubs } from './monthly.ts'
+import { MONTHLY, isVisitSub, visitBase, lastMonday, lastMondayEarly, nthFriday, monthlyPlan, monthlyTitle, nextMonth, visitSkip, visitSubs } from './monthly.ts'
 
 const plan = MONTHLY[0]
 
@@ -58,5 +58,22 @@ describe('매월 마지막 주 월요일 할 일', () => {
     const x = MONTHLY.find((m) => m.id === 'mletter')!
     expect(monthlyPlan('2026-11', x, {})).toMatchObject({ start: '2026-11-23', due: '2026-11-23' })
     expect(monthlyTitle(x, '2026-11')).toBe('11월 Monthly Letter 작성')
+  })
+})
+
+describe('브레즈트리 EDC 등록례 문자 (둘째·넷째 금요일)', () => {
+  const f2 = MONTHLY.find((x) => x.id === 'brz-edc-2')!
+  const f4 = MONTHLY.find((x) => x.id === 'brz-edc-4')!
+
+  it('그달 둘째·넷째 금요일에 착수·마감', () => {
+    expect(nthFriday('2026-12', 2)).toBe('2026-12-11')
+    expect(nthFriday('2027-01', 2)).toBe('2027-01-08')
+    expect(monthlyPlan('2026-12', f2, holidays)).toMatchObject({ start: '2026-12-11', due: '2026-12-11' })
+    expect(monthlyPlan('2027-01', f4, holidays)).toMatchObject({ start: '2027-01-22', due: '2027-01-22' })
+    expect(f2.project).toBe(BRZ)
+  })
+
+  it('금요일이 쉬는 날이면 1WD 전', () => {
+    expect(monthlyPlan('2026-12', f4, holidays)).toMatchObject({ start: '2026-12-24', due: '2026-12-24' }) // 12/25 성탄절
   })
 })

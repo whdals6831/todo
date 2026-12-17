@@ -119,15 +119,6 @@ export interface Ful {
   todoId?: string
   eventId?: string
   linkedAt?: DateStr
-  /** 첨부파일 */
-  files?: Attachment[]
-}
-
-/** 첨부파일. path 는 Storage 위치 (로그인 없이 이 브라우저에 저장하면 data: 주소) */
-export interface Attachment {
-  name: string
-  path: string
-  size: number
 }
 
 export type RuleDir = 'before' | 'after'

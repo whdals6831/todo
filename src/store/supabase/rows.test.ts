@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CalEvent, Ful, Todo } from '../../types/domain.ts'
-import { eventToRow, fulToRow, rowToEvent, rowToFul, rowToTodo, todoToRow } from './rows.ts'
+import type { CalEvent, Todo } from '../../types/domain.ts'
+import { eventToRow, rowToEvent, rowToTodo, todoToRow } from './rows.ts'
 
 describe('행 변환', () => {
   it('할 일: 이름을 바꾸고, 빈 날짜는 null, 없는 필드도 null 로 보낸다', () => {
@@ -56,11 +56,5 @@ describe('행 변환', () => {
     const e: CalEvent = { id: 'ev1', kind: 'visit', date: '2026-10-21', endDate: '', time: '14:00', type: 'MV', skip: ['r-cl'], genKey: 'v3|…' }
     const back = rowToEvent(JSON.parse(JSON.stringify(eventToRow(e))))
     expect(back).toEqual(e)
-  })
-
-  it('FUL 메모: 첨부파일 왕복, 첨부가 없으면 files 칸을 보내지 않는다', () => {
-    const f: Ful = { id: 'f1', project: 'P', site: '01. 가', type: '*', text: '서명 받기', created: '2026-12-15T00:00:00.000Z', files: [{ name: '동의서.pdf', path: 'u/ful/a.pdf', size: 1200 }] }
-    expect(rowToFul(JSON.parse(JSON.stringify(fulToRow(f))))).toMatchObject({ files: f.files })
-    expect(fulToRow({ ...f, files: undefined })).not.toHaveProperty('files')
   })
 })

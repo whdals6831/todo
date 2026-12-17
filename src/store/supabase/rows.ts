@@ -35,7 +35,7 @@ export const TODO_COLS: readonly Col[] = [
 export const FUL_COLS: readonly Col[] = [
   ['id', 'id', 'text'], ['project', 'project', 'text'], ['site', 'site', 'text'], ['type', 'type', 'text'], ['text', 'text', 'text'],
   ['created', 'created', 'ts'], ['done', 'done', 'value'], ['todoId', 'todo_id', 'text'], ['eventId', 'event_id', 'text'],
-  ['linkedAt', 'linked_at', 'date'], ['files', 'files', 'opt'],
+  ['linkedAt', 'linked_at', 'date'],
 ]
 
 export type Row = Record<string, unknown>

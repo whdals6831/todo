@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ASK_PROMPT, askState, askTimes } from "@/domain/asks.ts";
+import { ASK_PREFIX, ASK_PROMPT, askState, askTimes } from "@/domain/asks.ts";
+import { Tag } from "@/components/ui/Tag.tsx";
 import type { Todo } from "@/types/domain.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -14,7 +15,7 @@ import { TodoRow } from "../todo/TodoRow.tsx";
 import { Fold } from "@/components/ui/Layout.tsx";
 import s from "./Claude.module.css";
 
-/** Claude 브리핑: 여러 채팅방에서 Claude 에 맡긴 일을 한곳에 (끝남 → 결과 확인, 진행 중) */
+/** Claude 브리핑: 여러 채팅방에서 Claude 에 맡긴 일을 한곳에 (확인 필요 → 결과 보고 완료, 진행 중) */
 export function ClaudeView() {
   const todos = useApp((st) => st.todos);
   const asks = [...todos.values()]
@@ -29,13 +30,13 @@ export function ClaudeView() {
       <ViewHeader title="Claude 브리핑">
         <Label>
           {done.length || doing.length
-            ? `확인할 것 ${done.length} · 진행 중 ${doing.length}`
+            ? `확인 필요 ${done.length} · 진행 중 ${doing.length}`
             : "여러 채팅방에서 맡긴 일을 여기 모아 봐요"}
         </Label>
       </ViewHeader>
       {!!done.length && (
         <Group
-          title="끝남 — 결과 확인하고 완료 눌러 주세요"
+          title="확인 필요 — 결과 보고 동그라미 눌러 완료"
           count={done.length}
         >
           <AskList items={done} />
@@ -62,7 +63,7 @@ export function ClaudeView() {
   );
 }
 
-/** 할 일 줄 + 맡김·끝남·확인 시각 */
+/** 할 일 줄 + 확인 필요·진행 중·완료 꼬리표, 요청·확인 필요·완료 시각 */
 function AskList({ items }: { items: Todo[] }) {
   return items.map((t) => {
     const at = askTimes(t);
@@ -70,6 +71,12 @@ function AskList({ items }: { items: Todo[] }) {
       <TodoRow
         key={t.id}
         todo={t}
+        strip={ASK_PREFIX}
+        lead={
+          <Tag tone={t.done ? "default" : askState(t) === "done" ? "danger" : "default"} className={t.done ? s.tagDone : askState(t) === "done" ? s.tagCheck : s.tagDoing}>
+            {t.done ? "완료" : askState(t) === "done" ? "확인 필요" : "진행 중"}
+          </Tag>
+        }
         extra={at && <div className={s.times}>{at}</div>}
       />
     );

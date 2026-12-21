@@ -26,13 +26,16 @@ export function askTimes(t: Pick<Todo, 'title' | 'created' | 'updatedAt' | 'done
     out.push(label + ' ' + (d === day ? '' : md(d) + ' ') + localHM(at))
     day = d
   }
-  add('맡김', t.created)
-  if (askState(t) === 'done') add('끝남', t.done && t.doneAt && t.updatedAt && t.updatedAt > t.doneAt ? null : t.updatedAt)
-  if (t.done) add('확인', t.doneAt)
+  add('요청', t.created)
+  if (askState(t) === 'done') add('확인 필요', t.done && t.doneAt && t.updatedAt && t.updatedAt > t.doneAt ? null : t.updatedAt)
+  if (t.done) add('완료', t.doneAt)
   return out.join(' → ')
 }
 
 /** claude.ai 설정(개인 선호사항)에 붙여 넣을 안내 */
+/** 화면에서 뺄 제목 앞부분 [맡김]·[끝남] */
+export const ASK_PREFIX = /^s*[(맡김|끝남)]s*/
+
 export const ASK_PROMPT = [
   '내가 채팅에서 시간이 걸리는 일을 맡기면, To Do 커넥터의 add_todo 로 기록해 줘.',
   '([맡김]·[끝남] 으로 시작하는 할 일은 To Do 앱에서 할 일 목록에는 안 보이고 Claude 브리핑에만 보여. 그러니 맡긴 일은 꼭 이 제목으로 add_todo 해 줘.)',

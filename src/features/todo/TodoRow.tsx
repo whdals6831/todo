@@ -25,13 +25,17 @@ interface Props {
   extra?: ReactNode
   /** 검색어 강조 */
   highlight?: string[]
+  /** 제목 앞에 붙는 꼬리표 (Claude 브리핑의 확인 필요·진행 중) */
+  lead?: ReactNode
+  /** 보이는 제목에서만 뺄 앞부분 (저장된 제목은 그대로) */
+  strip?: RegExp
 }
 
 const openEdit = (t: Todo) => openModal({ kind: 'todoEdit', id: t.id })
 /** 하위 항목 편집 창 (이름·마감일·삭제) */
 const editSub = (id: string, sub: string) => openModal({ kind: 'subEdit', id, sub })
 
-export function TodoRow({ todo: t, drag, extra, highlight }: Props) {
+export function TodoRow({ todo: t, drag, extra, highlight, lead, strip }: Props) {
   const projects = useApp((s) => s.projects)
   const notes = useApp((s) => s.notes)
   const events = useApp((s) => s.events)
@@ -269,7 +273,8 @@ export function TodoRow({ todo: t, drag, extra, highlight }: Props) {
               if (!wasJustDropped()) openEdit(t)
             }}
           >
-            <Highlight text={t.title} words={highlight} />
+            {lead}
+            <Highlight text={strip ? t.title.replace(strip, '') : t.title} words={highlight} />
           </span>
         </div>
         <div className={s.meta}>

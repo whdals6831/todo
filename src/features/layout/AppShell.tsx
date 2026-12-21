@@ -10,7 +10,6 @@ import { DocsView } from '../docs/DocsView.tsx'
 import { FulView } from '../ful/FulView.tsx'
 import { NotesView } from '../notes/NotesView.tsx'
 import { ClaudeView } from '../claude/ClaudeView.tsx'
-import { SearchView } from '../search/SearchView.tsx'
 import { SettingsView } from '../settings/SettingsView.tsx'
 import { DonePopover, DuePopover } from '../todo/DatePopovers.tsx'
 import { SubEditModal, TodoAddModal, TodoEditModal } from '../todo/TodoModals.tsx'
@@ -33,7 +32,6 @@ export function AppShell() {
         {view === 'ful' && <FulView />}
         {view === 'notes' && <NotesView />}
         {view === 'claude' && <ClaudeView />}
-        {view === 'search' && <SearchView />}
         {view === 'rules' && <SettingsView />}
       </main>
       <Overlays />

@@ -2,15 +2,15 @@ import { kindLabel, kindOf } from '@/domain/constants.ts'
 import { md } from '@/domain/date.ts'
 import { search, searchWords } from '@/domain/search.ts'
 import { Highlight } from '@/components/ui/Highlight.tsx'
-import { EmptyState, Fold, Group, Label, Sub, ViewHeader } from '@/components/ui/Layout.tsx'
+import { EmptyState, Fold, Group, Label, Sub } from '@/components/ui/Layout.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { useApp, useUi } from '@/store/ui.ts'
 import { openEvent } from '../event/openEvent.ts'
 import { TodoRow } from '../todo/TodoRow.tsx'
 import s from './Search.module.css'
 
-/** 검색: 모든 단어가 제목·기관·과제(별칭 포함)·방문 종류·메모 어딘가에 있는 일정과 할 일 */
-export function SearchView() {
+/** 검색 결과 (전체 할 일에서 검색어가 있을 때): 모든 단어가 제목·기관·과제(별칭 포함)·방문 종류·메모 어딘가에 있는 일정과 할 일 */
+export function SearchResults() {
   const q = useUi((u) => u.searchQ)
   const today = useUi((u) => u.today)
   const events = useApp((st) => st.events)
@@ -20,8 +20,8 @@ export function SearchView() {
   const r = words.length ? search(words, { events, todos, projects }, today) : null
 
   return (
-    <section>
-      <ViewHeader title="검색">{r && <Label>{'일정 ' + r.events.length + ' · 할 일 ' + r.count}</Label>}</ViewHeader>
+    <>
+      {r && <Label className={s.count}>{'일정 ' + r.events.length + ' · 할 일 ' + r.count}</Label>}
       {!r ? (
         <EmptyState>할 일 제목, 기관, 과제(예: 브레즈트리), 방문 종류(SIV), 메모로 찾을 수 있어요.</EmptyState>
       ) : !r.events.length && !r.count ? (
@@ -72,6 +72,6 @@ export function SearchView() {
           )}
         </>
       )}
-    </section>
+    </>
   )
 }

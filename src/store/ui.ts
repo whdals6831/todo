@@ -7,7 +7,7 @@ import { pmpDues, type PlanCtx } from '../domain/plan.ts'
 import type { CalEvent, DateStr, EventKind } from '../types/domain.ts'
 import { appStore, type AppState } from './store.ts'
 
-export type View = 'cal' | 'today' | 'docs' | 'all' | 'ful' | 'notes' | 'claude' | 'search' | 'rules'
+export type View = 'cal' | 'today' | 'docs' | 'all' | 'ful' | 'notes' | 'claude' | 'rules'
 
 export type Modal =
   | { kind: 'todoAdd'; due?: DateStr }
@@ -21,8 +21,6 @@ export type Popover =
 
 interface UiState {
   view: View
-  /** 검색을 닫으면 돌아갈 화면 */
-  beforeSearch: View
   searchQ: string
   /** 캘린더에 보이는 달 [연, 월] */
   month: [number, number]
@@ -55,7 +53,6 @@ const t0 = todayStr()
 
 export const useUi = create<UiState>()(() => ({
   view: 'cal',
-  beforeSearch: 'cal',
   searchQ: '',
   month: [+t0.slice(0, 4), +t0.slice(5, 7)],
   sel: t0,
@@ -75,7 +72,7 @@ export const setUi = useUi.setState
 export function setView(v: View) {
   const s = ui()
   const patch: Partial<UiState> = { popover: null }
-  if (v !== 'search' && s.view === 'search') patch.searchQ = ''
+  if (v !== 'all' && s.view === 'all') patch.searchQ = ''
   if (v === 'today') patch.dayView = null
   if (s.view !== v) {
     patch.view = v

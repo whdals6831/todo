@@ -20,25 +20,34 @@
   color: inherit;
   cursor: pointer;
 }
+/* 제목: 크게 가운데, 아래 줄로 메뉴와 나눈다 */
 .brand {
   margin: 0;
-  font-size: var(--text-xl);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-line);
+  text-align: center;
+  font-size: var(--text-2xl);
   font-weight: var(--weight-medium);
   letter-spacing: var(--tracking-snug);
   line-height: var(--leading-tight);
 }
+/* 메뉴: 퇴근 시간표처럼 검정 테두리 상자, 지금 화면은 검정 바탕 */
 .menu {
   display: flex;
   flex-direction: column;
+  gap: var(--space-0-5);
+  padding: var(--space-1-5);
+  border: 1px solid var(--color-fg);
+  border-radius: var(--radius-md);
 }
 .menu button {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   text-align: left;
   font-size: var(--text-lg);
@@ -46,9 +55,11 @@
 }
 .menu button:hover {
   color: var(--color-fg);
+  background: var(--color-soft);
 }
 .menu button[aria-current="page"] {
-  color: var(--color-fg);
+  color: var(--color-on-fg);
+  background: var(--color-fg);
   font-weight: var(--weight-semibold);
 }
 .n {
@@ -56,7 +67,8 @@
   color: var(--color-faint);
 }
 .menu button[aria-current="page"] .n {
-  color: var(--color-muted);
+  color: var(--color-on-fg);
+  opacity: 0.7;
 }
 
 /* 퇴근 시간표: 가운데 하트 아래 검정 테두리 상자에 한 줄씩 */
@@ -149,16 +161,19 @@
   }
   .brand {
     margin-right: auto;
+    padding-bottom: 0;
+    border-bottom: 0;
+    font-size: var(--text-xl);
   }
   .menu {
     order: 3;
     flex-direction: row;
-    gap: var(--space-4);
+    gap: var(--space-1);
     width: 100%;
     overflow-x: auto;
   }
   .menu button {
-    padding: var(--space-1) 0;
+    padding: var(--space-1) var(--space-2-5);
     font-size: var(--text-md);
     white-space: nowrap;
   }

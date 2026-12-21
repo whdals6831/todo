@@ -9,7 +9,7 @@ import { EmptyState, Fold, Group, Sub, ViewHeader } from '@/components/ui/Layout
 import { Tag } from '@/components/ui/Tag.tsx'
 import { projShort } from '@/domain/project.ts'
 import { cx } from '@/lib/cx.ts'
-import { setUi, useApp, usePlanCtx, useUi } from '@/store/ui.ts'
+import { setUi, useApp, useTodos, usePlanCtx, useUi } from '@/store/ui.ts'
 import type { DateStr, Todo } from '@/types/domain.ts'
 import { EventRow } from '../event/EventRow.tsx'
 import { QuickAdd } from '../todo/QuickAdd.tsx'
@@ -126,7 +126,7 @@ function TodayBody({ t }: { t: DateStr }) {
  */
 export function TodayLists({ t, busy }: { t: DateStr; busy?: boolean }) {
   const events = useApp((st) => st.events)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const holidays = useApp((st) => st.holidays)
   const ctx = usePlanCtx()
   const b0 = todayBuckets(t, { todos, events, ctx })
@@ -198,7 +198,7 @@ export function TodayLists({ t, busy }: { t: DateStr; busy?: boolean }) {
 
 function OtherDayBody({ d, today }: { d: DateStr; today: DateStr }) {
   const events = useApp((st) => st.events)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const evs = eventsOn(d, events)
   const ctx = usePlanCtx()
   const ds = daySet(d, todos, ctx)
@@ -237,7 +237,7 @@ function OtherDayBody({ d, today }: { d: DateStr; today: DateStr }) {
 /** 완료율과 남은 일 (오늘도 하루 종일 보인다) */
 function BriefCard({ d }: { d: DateStr }) {
   const nowMs = useUi((u) => u.now)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const holidays = useApp((st) => st.holidays)
   const projects = useApp((st) => st.projects)
   const ctx = usePlanCtx()

@@ -13,7 +13,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
 import { cx } from '@/lib/cx.ts'
 import { togglePmp, unpinDeadline } from '@/store/actions.ts'
-import { closePopover, goToday, openModal, openPopover, setUi, ui, useApp, usePlanCtx, useUi } from '@/store/ui.ts'
+import { closePopover, goToday, openModal, openPopover, setUi, ui, useApp, useTodos, usePlanCtx, useUi } from '@/store/ui.ts'
 import type { CalEvent, DateStr } from '@/types/domain.ts'
 import { wasJustDropped } from '../drag/drag.ts'
 import { EventRow } from '../event/EventRow.tsx'
@@ -81,7 +81,7 @@ function MonthGrid() {
   const today = useUi((u) => u.today)
   const visitOnly = useUi((u) => u.calVisitOnly)
   const events = useApp((st) => st.events)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const ctx = usePlanCtx()
   const holidays = useApp((st) => st.holidays)
   const projects = useApp((st) => st.projects)
@@ -271,7 +271,7 @@ function DayPanel() {
   /* 오늘이면 오늘 할 일 화면과 같은 목록: 마감이 오늘이거나 지난 일 + 고른 일, 그 아래 후보에서 고른다 */
   const isToday = useUi((u) => u.today) === d
   const events = useApp((st) => st.events)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const hol = useApp((st) => st.holidays[d])
   const holidays = useApp((st) => st.holidays)
   const evs = eventsOn(d, events)

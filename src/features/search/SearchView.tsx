@@ -4,7 +4,7 @@ import { search, searchWords } from '@/domain/search.ts'
 import { Highlight } from '@/components/ui/Highlight.tsx'
 import { EmptyState, Fold, Group, Label, Sub } from '@/components/ui/Layout.tsx'
 import { Tag } from '@/components/ui/Tag.tsx'
-import { useApp, useUi } from '@/store/ui.ts'
+import { useApp, useTodos, useUi } from '@/store/ui.ts'
 import { openEvent } from '../event/openEvent.ts'
 import { TodoRow } from '../todo/TodoRow.tsx'
 import s from './Search.module.css'
@@ -14,7 +14,7 @@ export function SearchResults() {
   const q = useUi((u) => u.searchQ)
   const today = useUi((u) => u.today)
   const events = useApp((st) => st.events)
-  const todos = useApp((st) => st.todos)
+  const todos = useTodos()
   const projects = useApp((st) => st.projects)
   const words = searchWords(q)
   const r = words.length ? search(words, { events, todos, projects }, today) : null

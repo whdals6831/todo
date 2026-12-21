@@ -8,7 +8,7 @@ import {
   Label,
   ViewHeader,
 } from "@/components/ui/Layout.tsx";
-import { openModal, setUi, useApp, useUi } from "@/store/ui.ts";
+import { openModal, setUi, useApp, useTodos, useUi } from "@/store/ui.ts";
 import { openEvent } from "../event/openEvent.ts";
 import { SearchBox } from "../search/SearchBox.tsx";
 import { SearchResults } from "../search/SearchView.tsx";
@@ -20,7 +20,7 @@ export function AllTodosView() {
   const filter = useUi((u) => u.filter);
   const q = useUi((u) => u.searchQ);
   const today = useUi((u) => u.today);
-  const todos = useApp((st) => st.todos);
+  const todos = useTodos();
   const projects = useApp((st) => st.projects);
   const all = [...todos.values()].filter(
     (t) =>

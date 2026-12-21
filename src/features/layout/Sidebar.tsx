@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { askState } from '@/domain/asks.ts'
 import { todayCount } from '@/domain/daySets.ts'
-import { setView, useApp, usePlanCtx, useUi, type View } from '@/store/ui.ts'
+import { setView, useApp, useTodos, usePlanCtx, useUi, type View } from '@/store/ui.ts'
 import { docsPending, initDocs, useDocs } from '../docs/docsStore.ts'
 import { useSearchShortcut } from '../search/SearchBox.tsx'
 import { Commute } from './Commute.tsx'
@@ -22,12 +22,13 @@ export function Sidebar() {
   useSearchShortcut()
   const today = useUi((u) => u.today)
   const todos = useApp((st) => st.todos)
+  const mine = useTodos()
   const fuls = useApp((st) => st.fuls)
   const docSites = useDocs((d) => d.sites)
   const ctx = usePlanCtx()
   const counts = {
-    all: [...todos.values()].filter((x) => !x.done).length,
-    today: todayCount(today, todos, ctx),
+    all: [...mine.values()].filter((x) => !x.done).length,
+    today: todayCount(today, mine, ctx),
     docs: docsPending(docSites),
     ful: [...fuls.values()].filter((f) => !f.todoId).length,
     claude: [...todos.values()].filter((x) => !x.done && askState(x) === 'done').length,

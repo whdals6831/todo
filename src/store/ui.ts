@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { useStore } from 'zustand'
 import { todayStr } from '../domain/date.ts'
+import { askState } from '../domain/asks.ts'
 import { BRIEF_FROM_MIN } from '../domain/daySets.ts'
 import { pmpDues, type PlanCtx } from '../domain/plan.ts'
 import type { CalEvent, DateStr, EventKind } from '../types/domain.ts'
@@ -152,3 +153,19 @@ export function usePmpDues() {
   const projects = useApp((st) => st.projects)
   return useMemo(() => pmpDues({ events, todos, holidays, projects }), [events, todos, holidays, projects])
 }
+
+/*
+ * Claude 에게 맡긴 일([맡김]·[끝남] 할 일)은 Claude 브리핑에만 보인다.
+ * 할 일·오늘·캘린더·검색 목록은 이걸 뺀 할 일을 쓴다 (편집 창·브리핑은 전체 할 일)
+ */
+let lastAll: AppState['todos'] | null = null
+let lastMine: AppState['todos'] = new Map()
+const withoutAsks = (all: AppState['todos']) => {
+  if (all !== lastAll) {
+    lastAll = all
+    lastMine = new Map([...all].filter(([, t]) => !askState(t)))
+  }
+  return lastMine
+}
+/** 맡긴 일을 뺀 할 일 */
+export const useTodos = () => useApp((st) => withoutAsks(st.todos))

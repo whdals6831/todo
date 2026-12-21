@@ -9,6 +9,7 @@ import { EventModal } from '../event/EventModal.tsx'
 import { DocsView } from '../docs/DocsView.tsx'
 import { FulView } from '../ful/FulView.tsx'
 import { NotesView } from '../notes/NotesView.tsx'
+import { ClaudeView } from '../claude/ClaudeView.tsx'
 import { SearchView } from '../search/SearchView.tsx'
 import { SettingsView } from '../settings/SettingsView.tsx'
 import { DonePopover, DuePopover } from '../todo/DatePopovers.tsx'
@@ -31,6 +32,7 @@ export function AppShell() {
         {view === 'docs' && <DocsView />}
         {view === 'ful' && <FulView />}
         {view === 'notes' && <NotesView />}
+        {view === 'claude' && <ClaudeView />}
         {view === 'search' && <SearchView />}
         {view === 'rules' && <SettingsView />}
       </main>

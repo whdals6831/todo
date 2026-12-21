@@ -11,9 +11,9 @@ describe('행 변환', () => {
     expect(row).toHaveProperty('done_at', null)
   })
 
-  it('할 일: DB 에서 읽으면 마감·착수는 "" 로, 나머지 null 은 없는 필드로', () => {
+  it('할 일: DB 에서 읽으면 마감·착수는 "" 로, 나머지 null 은 없는 필드로, updated_at 은 updatedAt', () => {
     const t = rowToTodo({ id: 'x', title: 't', due: null, start: null, time: '', done: true, done_at: '2026-10-16T01:00:00+00:00', rank: null, note: null, updated_at: '…' })
-    expect(t).toEqual({ id: 'x', title: 't', due: '', start: '', time: '', done: true, doneAt: '2026-10-16T01:00:00.000Z' })
+    expect(t).toEqual({ id: 'x', title: 't', due: '', start: '', time: '', done: true, doneAt: '2026-10-16T01:00:00.000Z', updatedAt: '…' })
   })
 
   it('할 일: 하위 항목 마감일은 check_at 에 같이 두고, 읽을 때 다시 나눈다', () => {

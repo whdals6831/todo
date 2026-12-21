@@ -100,6 +100,7 @@ export const fulToRow = (f: Ful) => toRow(f, FUL_COLS)
 export const rowToEvent = (r: Row) => fromRow<CalEvent>(r, EVENT_COLS)
 export const rowToTodo = (r: Row): Todo => {
   const t = fromRow<Todo>(r, TODO_COLS)
+  if (r.updated_at) t.updatedAt = String(iso(r.updated_at))
   const at = t.checkAt || {}
   const all = Object.entries(at)
   if (!all.some(([k]) => packed(k))) return t

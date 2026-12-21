@@ -102,6 +102,8 @@ export interface Todo {
   subSteps?: Record<string, string[]>
   /** 만든 시각 (ISO) */
   created?: string
+  /** 서버에서 마지막으로 바뀐 시각 (ISO, 읽기만 · 저장하지 않는다) */
+  updatedAt?: string
   /** 외부에서 가져온 할 일 표시 (예: 'mail') */
   source?: string
 }

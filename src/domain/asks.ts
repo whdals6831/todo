@@ -1,3 +1,4 @@
+import { localDay, localHM, md } from './date.ts'
 import type { Todo } from '../types/domain.ts'
 
 /*
@@ -10,6 +11,25 @@ export type AskState = 'done' | 'doing'
 export function askState(t: Pick<Todo, 'title'>): AskState | null {
   const m = /^\s*\[(맡김|끝남)\]/.exec(t.title)
   return m ? (m[1] === '끝남' ? 'done' : 'doing') : null
+}
+
+/**
+ * 맡긴 시각 → 끝낸 시각 → 확인(완료)한 시각. 끝낸 시각은 [끝남] 으로 바뀐 뒤 서버에 마지막으로 바뀐 때로 본다.
+ * 날짜가 앞 시각과 같으면 시:분만
+ */
+export function askTimes(t: Pick<Todo, 'title' | 'created' | 'updatedAt' | 'done' | 'doneAt'>) {
+  const out: string[] = []
+  let day = ''
+  const add = (label: string, at?: string | null) => {
+    const d = localDay(at)
+    if (!d) return
+    out.push(label + ' ' + (d === day ? '' : md(d) + ' ') + localHM(at))
+    day = d
+  }
+  add('맡김', t.created)
+  if (askState(t) === 'done') add('끝남', t.done && t.doneAt && t.updatedAt && t.updatedAt > t.doneAt ? null : t.updatedAt)
+  if (t.done) add('확인', t.doneAt)
+  return out.join(' → ')
 }
 
 /** claude.ai 설정(개인 선호사항)에 붙여 넣을 안내 */

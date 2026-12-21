@@ -1247,4 +1247,23 @@ describe('하위 항목을 체크한 직후 완료 동그라미', () => {
     expect(getState().todos.get(id)!.done).toBe(true)
     expect(justChecked(getState().todos.get(id)!)).toBe(false)
   })
+
+  it('하위 항목을 체크한 직후에는 밀려 온 다른 할 일의 완료 동그라미도 막는다', async () => {
+    const a = await addTodo({ title: '가 SIV Preparation', due: '2026-10-19', subs: ['A', 'B'], done: false })
+    const b = await addTodo({ title: '나 할 일', due: '2026-10-20', done: false })
+    await toggleCheck(a, 'A')
+    expect(justChecked(getState().todos.get(b)!)).toBe(true)
+    vi.setSystemTime(Date.now() + 2000)
+    expect(justChecked(getState().todos.get(b)!)).toBe(false)
+  })
+
+  it('기관 이름에 방문 종류까지 쓴 외근은 제목에 방문 종류가 겹치지 않는다', async () => {
+    const v9 = { ...visit, id: 'ev9', site: '15. 가나대병원(PI 홍길동) 1st MV' }
+    await putEvent(v9)
+    await syncEvent(v9)
+    const titles = todos().filter((t) => t.eventId === 'ev9').map((t) => t.title)
+    expect(titles.length).toBeGreaterThan(0)
+    expect(titles.some((x) => /MV MV/.test(x))).toBe(false)
+    expect(titles).toContain('가나대병원(PI 홍길동) 1st MV FUL')
+  })
 })

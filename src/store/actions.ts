@@ -734,9 +734,12 @@ export async function undoCheck() {
  */
 let lastCheck = { id: '', at: 0 }
 const MISCLICK_MS = 1500
-/** 완료 동그라미 클릭을 무시할까: 이 할 일의 하위 항목을 방금 체크했고 아직 남은 하위 항목이 있다 */
+/**
+ * 완료 동그라미 클릭을 무시할까: 방금(1.5초 안) 하위 항목을 체크했다.
+ * 체크한 줄이 옮겨지면 그 자리에 다른 할 일이 밀려 오므로, 체크한 할 일뿐 아니라 어느 할 일이든 막는다
+ */
 export const justChecked = (t: Todo) =>
-  !t.done && (t.subs || []).some((x) => !t.checks?.includes(x)) && lastCheck.id === t.id && Date.now() - lastCheck.at < MISCLICK_MS
+  !t.done && !!lastCheck.id && Date.now() - lastCheck.at < MISCLICK_MS
 
 export async function toggleDone(t: Todo) {
   remember(t)
@@ -1228,6 +1231,17 @@ async function migrate() {
       }
     }
     appStore.setState({ rules, mig: [...S().mig, 'brzful1'] })
+    await putConfig()
+  }
+  if (!S().mig.includes('dupType1')) {
+    /* 기관 이름에 방문 종류까지 써 둔 외근의 할 일 제목 "… 1st MV MV FUL" → "… 1st MV FUL" */
+    for (const t of [...S().todos.values()]) {
+      const type = t.eventId && S().events.get(t.eventId)?.type
+      if (!type) continue
+      const title = t.title.replace(/(\S+) \1(?=\s|$)/g, (m, w: string) => (w === type ? w : m))
+      if (title !== t.title) await putTodo({ ...t, title })
+    }
+    appStore.setState({ mig: [...S().mig, 'dupType1'] })
     await putConfig()
   }
   if (!S().mig.includes('rptfix1')) {

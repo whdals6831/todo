@@ -231,7 +231,7 @@ export function TodoRow({ todo: t, drag, extra, highlight }: Props) {
 
   return (
     <div className={cx(s.row, t.done && s.done, urgent && s.urgent, soon && s.soon)} data-todo-id={t.id}>
-      <RoundCheckbox checked={!!t.done} onToggle={() => void (justChecked(t) || toggleDone(t))} label="완료 표시" tone={urgent ? 'late' : soon ? 'danger' : 'default'} />
+      <DoneBox t={t} tone={urgent ? 'late' : soon ? 'danger' : 'default'} />
       {/* 제목 글자를 눌러야 편집. 나머지(과제 꼬리표 등)를 누르면 이 줄이 골라져 Shift+Enter 로 하위 항목을 단다 */}
       <div
         className={s.body}
@@ -306,6 +306,32 @@ function SubText({ id, text }: { id: string; text: string }) {
   return (
     <span className={cx(s.docT, s.subT)} title="눌러서 편집 (이름·마감일·하위 항목) · 끌어서 순서 바꾸기" onClick={() => editSub(id, text)}>
       {text}
+    </span>
+  )
+}
+
+/**
+ * 할 일 완료 동그라미. 아직 체크 안 한 하위 항목이 남았으면 한 번 더 눌러야 (남은 하위 항목까지) 모두 완료한다
+ * — 하위 항목을 누르려다 옆 동그라미를 잘못 눌러 묶음이 통째로 끝나지 않게 (마우스를 떼면 되돌아간다)
+ */
+function DoneBox({ t, tone }: { t: Todo; tone: 'late' | 'danger' | 'default' }) {
+  const [ask, setAsk] = useState(false)
+  const left = t.done ? 0 : (t.subs || []).filter((x) => !t.checks?.includes(x)).length
+  return (
+    <span className={cx(s.doneBox, ask && s.doneAsk)} onMouseLeave={() => setAsk(false)} onBlur={() => setAsk(false)}>
+      <RoundCheckbox
+        checked={!!t.done}
+        tone={tone}
+        label={ask ? '남은 하위 항목 ' + left + '개까지 모두 완료' : '완료 표시'}
+        title={ask ? '한 번 더 누르면 남은 하위 항목 ' + left + '개까지 모두 완료' : undefined}
+        onToggle={() => {
+          if (justChecked(t)) return
+          if (left && !ask) return setAsk(true)
+          setAsk(false)
+          void toggleDone(t)
+        }}
+      />
+      {ask && <span className={s.doneAskT}>{'남은 ' + left + '개도 완료?'}</span>}
     </span>
   )
 }

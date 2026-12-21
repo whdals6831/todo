@@ -196,6 +196,8 @@ function filler(ev: CalEvent, projects: Project[]) {
     s
       .replace(/\{(\w+)\}/g, (m, k: string) => vals[k] ?? m)
       .replace(/\s+/g, ' ')
+      /* 기관 이름에 방문 종류까지 써 둔 외근("… 1st MV" + MV)은 "MV MV" 로 겹치지 않게 */
+      .replace(/(\S+) \1(?=\s|$)/g, (m, w: string) => (w === vals.type ? w : m))
       .trim()
 }
 

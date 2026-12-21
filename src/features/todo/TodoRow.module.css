@@ -362,3 +362,25 @@ li:hover > .subEnd > .subMove,
   color: var(--color-danger, #c0392b);
   font-weight: var(--weight-semibold);
 }
+
+/* 하위 항목이 남은 할 일 완료 확인: 동그라미 밑에 "남은 N개도 완료?" */
+.doneBox {
+  position: relative;
+  display: inline-flex;
+}
+.doneAsk :global([role='checkbox']) {
+  border-color: var(--color-danger, #c0392b);
+}
+.doneAskT {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 2px;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-danger, #c0392b);
+  background: var(--color-bg, #fff);
+  z-index: 2;
+  pointer-events: none;
+}
